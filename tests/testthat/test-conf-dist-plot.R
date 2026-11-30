@@ -422,3 +422,70 @@ test_that("confidence levels beyond the p-value limit are not labelled", {
     label_rows(plot_of(conf_level = 0.95))
   )
 })
+
+test_that("magnify_trans() is continuous and invertible above 1", {
+  for (rev in c(FALSE, TRUE)) {
+    mt <- magnify_trans(rev = rev)
+    x <- c(0.001, 0.05, 0.5, 1, 1.05)
+    tx <- mt$transform(x)
+    expect_equal(mt$inverse(tx), x, tolerance = 1e-10)
+    expect_true(all(diff(tx) * (if (rev) -1 else 1) > 0))
+  }
+})
+
+test_that("s-value plots handle plot_p_limit = 0 without crashing", {
+  p <- plot_of(plot_type = "s_val", null_values = 10, plot_p_limit = 0)
+  expect_s3_class(p, "ggplot")
+  expect_no_error(ggplot2::ggplot_build(p))
+})
+
+test_that("confidence labels match x_scale regardless of trans", {
+  label_x <- function(p) {
+    built <- ggplot2::ggplot_build(p)
+    as.numeric(built$data[[which(geoms_of(p) == "GeomLabel")]]$x)
+  }
+
+  # Panel NPC coordinates I(0) place labels at the left edge without warnings
+  # on both logarithmic and linear x-axes
+  p_log <- plot_of(estimate = 4, n = 20, type = "var", x_scale = "logarithm", conf_level = 0.95)
+  expect_no_warning(x_log <- label_x(p_log))
+  expect_equal(x_log, 0)
+
+  p_lin <- plot_of(
+    estimate = log(5),
+    stderr = 0.2,
+    type = "logreg",
+    trans = "exp",
+    x_scale = "linear",
+    conf_level = 0.95
+  )
+  expect_no_warning(x_lin <- label_x(p_lin))
+  expect_equal(x_lin, 0)
+})
+
+test_that("one-sided curves plotted together with same_color = TRUE respect col", {
+  p <- plot_of(
+    estimate = c(0, 1),
+    stderr = c(1, 1),
+    alternative = "one_sided",
+    together = TRUE,
+    same_color = TRUE,
+    col = "red"
+  )
+  built <- ggplot2::ggplot_build(p)$data[[1]]
+  expect_equal(unique(built$colour), "red")
+})
+
+test_that("faceted plots without explicit xlim use free x-axes per panel", {
+  p <- plot_of(
+    estimate = c(0, 100),
+    stderr = c(1, 1),
+    together = FALSE
+  )
+  built <- ggplot2::ggplot_build(p)
+  r1 <- built$layout$panel_params[[1]]$x.range
+  r2 <- built$layout$panel_params[[2]]$x.range
+
+  expect_lt(r1[2], 10)
+  expect_gt(r2[1], 90)
+})

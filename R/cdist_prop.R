@@ -13,7 +13,8 @@ wilson_ci <- function(estimate, n, conf_level) {
 wilson_cicc <- function(estimate, n, conf_level) {
   z <- qnorm((conf_level + 1) / 2)
   x <- round(estimate * n) # To get number of successes/failures
-  estimate_compl <- (1 - estimate) # Complement of estimate
+  p <- x / n # Proportion consistent with rounded success count
+  p_compl <- 1 - p
 
   # The limits are 0 for x = 0 and 1 for x = n by definition (Newcombe 1998).
   # The formulas would take the square root of a negative number there.
@@ -26,7 +27,7 @@ wilson_cicc <- function(estimate, n, conf_level) {
         x +
         z^2 -
         1 -
-        z * sqrt(z^2 - 2 - 1 / n + 4 * estimate * (n * estimate_compl + 1))) /
+        z * sqrt(z^2 - 2 - 1 / n + 4 * p * (n * p_compl + 1))) /
         (2 * (n + z^2))
     )
   }
@@ -40,7 +41,7 @@ wilson_cicc <- function(estimate, n, conf_level) {
         x +
         z^2 +
         1 +
-        z * sqrt(z^2 + 2 - 1 / n + 4 * estimate * (n * estimate_compl - 1))) /
+        z * sqrt(z^2 + 2 - 1 / n + 4 * p * (n * p_compl - 1))) /
         (2 * (n + z^2))
     )
   }
@@ -124,7 +125,8 @@ cdist_prop1 <- function(
       x = x_calc,
       cdf = cdf_calc,
       dens = dnorm(z_calc) * deriv_fun(x = x_calc, n = n[i], p = estimate[i]),
-      i = i
+      i = i,
+      p_one = pnorm(-abs(z_calc))
     )
 
     # Confidence intervals
@@ -144,15 +146,24 @@ cdist_prop1 <- function(
     # Counternulls
 
     if (!is.null(null_values)) {
-      # The counternull has the z-score of the null value with opposite sign
+      # For boundary estimates (0 or 1), the p-value function is strictly
+      # monotonic on [0, 1], so no value on the opposite side has the same
+      # p-value as a null value in (0, 1).
+      if (estimate[i] == 0 || estimate[i] == 1) {
+        cn_tmp <- rep(NA_real_, length(null_values))
+      } else {
+        # The counternull has the z-score of the null value with opposite sign
+        cn_tmp <- wilson_inverse(
+          -cdf_fun(x = null_values, n = n[i], p = estimate[i]),
+          n = n[i],
+          p = estimate[i]
+        )
+      }
+
       counternull_list[[length(counternull_list) + 1]] <-
         cdist_counternull_matrix(
           null_values = null_values,
-          counternull = wilson_inverse(
-            -cdf_fun(x = null_values, n = n[i], p = estimate[i]),
-            n = n[i],
-            p = estimate[i]
-          ),
+          counternull = cn_tmp,
           i = i
         )
     }
@@ -201,8 +212,9 @@ cdist_propdiff <- function(
   est_diff <- estimate[1] - estimate[2]
 
   # Two-sided p-values only: each confidence level gives the two values at
-  # which the p-value function equals 1 - level
-  conf_levels <- seq(eps, 1 - eps, length.out = ceiling(n_values / 2))
+  # which the p-value function equals 1 - level. Ensure at least two levels
+  # even when n_values = 2.
+  conf_levels <- seq(eps, 1 - eps, length.out = max(2L, ceiling(n_values / 2)))
   x_calc <- vapply(
     conf_levels,
     wilson_cicc_diff,
@@ -215,6 +227,7 @@ cdist_propdiff <- function(
   # confidence level of (almost) 0. It is filled with values without p-values.
   n_gap <- 100L
   gap <- wilson_cicc_diff(estimate, n, conf_level = eps)
+  outer_limits <- wilson_cicc_diff(estimate, n, conf_level = 1 - eps)
   values <- c(x_calc[1, ], x_calc[2, ], seq(gap[1], gap[2], length.out = n_gap))
   p_two <- c(1 - conf_levels, 1 - conf_levels, rep(NA, n_gap))
 
@@ -243,7 +256,8 @@ cdist_propdiff <- function(
 
   # Counternulls: find the confidence level at which one limit equals the
   # null value; the counternull is then the other limit. Null values outside
-  # of the computed range or inside the gap have no counternull.
+  # of the computed range, inside the gap, or when the opposite branch is
+  # collapsed onto the boundary (-1 or 1) have no counternull.
 
   counternull_of <- function(null_value) {
     if (
@@ -255,6 +269,13 @@ cdist_propdiff <- function(
     }
 
     side <- if (null_value > est_diff) 2L else 1L
+    other_side <- 3L - side
+
+    # If the opposite branch is constant (e.g. estimate = c(1, 0) where the
+    # upper limit is always 1), no counternull exists on that side.
+    if (gap[other_side] == outer_limits[other_side]) {
+      return(NA_real_)
+    }
 
     null_conf <- uniroot(
       function(conf) {
@@ -265,7 +286,7 @@ cdist_propdiff <- function(
       tol = 1e-12
     )$root
 
-    wilson_cicc_diff(estimate, n, conf_level = null_conf)[3L - side]
+    wilson_cicc_diff(estimate, n, conf_level = null_conf)[other_side]
   }
 
   counternull_list <- list()

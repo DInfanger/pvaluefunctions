@@ -9,6 +9,11 @@ cdist_corr <- function(
   null_values = NULL,
   alternative = NULL
 ) {
+  eps <- 1e-10
+  grid <- prob_grid(n_values, eps = eps)
+  q_tail <- qnorm(grid$p_tail)
+  z_grid <- ifelse(grid$is_lower, q_tail, -q_tail)
+
   res_list <- list()
 
   conf_list <- list()
@@ -16,22 +21,26 @@ cdist_corr <- function(
   counternull_list <- list()
 
   for (i in seq_along(estimate)) {
-    limits <- c(-1, 1)
+    # Map the logit-uniform probability grid through Fisher's z transform so
+    # narrow correlation distributions (large n or |r| close to 1) keep dense
+    # grid coverage around the estimate.
+    x_grid <- tanh(atanh(estimate[i]) + z_grid * stderr[i])
 
     x_calc <- c(
       estimate[i],
       null_values,
-      seq(limits[1], limits[2], length.out = (n_values + 2))
+      x_grid
     )
-    x_calc <- x_calc[!(x_calc %in% c(-1, 1))]
+    x_calc <- x_calc[abs(x_calc) < 1]
 
     z_calc <- (1 / stderr[i]) * (atanh(estimate[i]) - atanh(x_calc))
 
     res_list[[length(res_list) + 1]] <- cdist_res_matrix(
       x = x_calc,
-      cdf = 1 - pnorm(z_calc),
-      dens = -dnorm(z_calc) * (-1 / (stderr[i] * (1 - x_calc^2))),
-      i = i
+      cdf = pnorm(-z_calc),
+      dens = dnorm(z_calc) / (stderr[i] * (1 - x_calc^2)),
+      i = i,
+      p_one = pnorm(-abs(z_calc))
     )
 
     # Confidence intervals
@@ -150,10 +159,25 @@ cdist_corr_exact <- function(
   # For large n and |r| close to 1, the density is so narrow that integrate()
   # can miss its peak entirely and return 0 for the whole range. Splitting
   # the range at points around the peak (approximate standard deviations on
-  # the correlation scale) avoids that. Pieces far in the tails are almost 0,
-  # where integrate() cannot reach the relative tolerance and would stop with
-  # "roundoff error"; their (tiny) estimates are kept instead.
-  integrate_around_peak <- function(f, lower, upper, r, n, ...) {
+  # the correlation scale) avoids that. Setting abs.tol = 0 with a tight
+  # rel.tol forces subdivision in extreme tails rather than stopping early
+  # once the error drops below the default absolute tolerance (~1.2e-4).
+  # Pieces far in the tails can trigger "roundoff error"; their (tiny)
+  # estimates are kept via stop.on.error = FALSE.
+  integrate_around_peak <- function(
+    f,
+    lower,
+    upper,
+    r,
+    n,
+    rel.tol = 1e-10,
+    abs.tol = 0,
+    ...
+  ) {
+    if (lower >= upper) {
+      return(0)
+    }
+
     spread <- (1 - r^2) / sqrt(n - 3)
     breaks <- r + c(-10, -3, 0, 3, 10) * spread
     points <- c(lower, breaks[breaks > lower & breaks < upper], upper)
@@ -168,6 +192,8 @@ cdist_corr_exact <- function(
           r = r,
           n = n,
           subdivisions = 1000L,
+          rel.tol = rel.tol,
+          abs.tol = abs.tol,
           stop.on.error = FALSE,
           ...
         )$value
@@ -176,49 +202,134 @@ cdist_corr_exact <- function(
     ))
   }
 
-  # Function to find confidence intervals based on the cdf
-  find_ci <- function(conf_level, r, n, alternative) {
-    quants_tmp <- conf_limit_probs(conf_level, alternative)
+  # Evaluate CDF and smaller tail probability incrementally over all grid points.
+  # Points at or below `r` accumulate from -1 upward; points above `r`
+  # accumulate from 1 downward. This preserves full precision in both tails
+  # and avoids redundant overlapping integrations.
+  grid_cdf_and_tail <- function(x_calc, r, n) {
+    ux <- sort(unique(x_calc))
+    cdf_u <- numeric(length(ux))
+    p_one_u <- numeric(length(ux))
 
-    limit_at <- function(prob) {
-      uniroot(
-        function(z) tail_prob(z, r = r, n = n) - prob,
-        interval = c(-1, 1),
-        tol = 1e-12,
-        maxiter = 2000
-      )$root
+    lo_idx <- which(ux <= r)
+    if (length(lo_idx) > 0L) {
+      lo_bounds <- c(-1, ux[lo_idx])
+      lo_inc <- vapply(
+        seq_along(lo_idx),
+        function(k) {
+          integrate_around_peak(
+            conf_dens_corr,
+            lower = lo_bounds[k],
+            upper = lo_bounds[k + 1L],
+            r = r,
+            n = n
+          )
+        },
+        double(1L)
+      )
+      lo_cdf <- pmin(pmax(cumsum(lo_inc), 0), 1)
+      cdf_u[lo_idx] <- lo_cdf
+      p_one_u[lo_idx] <- ifelse(lo_cdf <= 0.5, lo_cdf, 1 - lo_cdf)
     }
-    c(limit_at(quants_tmp[1]), limit_at(quants_tmp[2]))
+
+    hi_idx <- which(ux > r)
+    if (length(hi_idx) > 0L) {
+      hi_bounds <- c(ux[hi_idx], 1)
+      hi_inc <- vapply(
+        seq_along(hi_idx),
+        function(k) {
+          integrate_around_peak(
+            conf_dens_corr,
+            lower = hi_bounds[k],
+            upper = hi_bounds[k + 1L],
+            r = r,
+            n = n
+          )
+        },
+        double(1L)
+      )
+      hi_upper <- pmin(pmax(rev(cumsum(rev(hi_inc))), 0), 1)
+      cdf_u[hi_idx] <- pmax(1 - hi_upper, 0)
+      p_one_u[hi_idx] <- ifelse(hi_upper <= 0.5, hi_upper, 1 - hi_upper)
+    }
+
+    idx <- match(x_calc, ux)
+    list(cdf = cdf_u[idx], p_one = p_one_u[idx])
   }
 
-  # Function to find counternull values
+  # Function to find confidence intervals based on direct lower/upper tail
+  # probabilities so extreme confidence levels avoid 1 - prob cancellation.
+  find_ci <- function(conf_level, r, n, alternative) {
+    quants_tmp <- conf_limit_probs(conf_level, alternative)
+    # Lower tail probability equals the upper tail probability for both
+    # two-sided and one-sided limits because both intervals are symmetric in p
+    alpha_tail <- quants_tmp[1]
+
+    lwr <- uniroot(
+      function(z) tail_prob(z, r = r, n = n, upper = FALSE) - alpha_tail,
+      interval = c(-1, 1),
+      tol = 1e-12,
+      maxiter = 2000
+    )$root
+
+    upr <- uniroot(
+      function(z) tail_prob(z, r = r, n = n, upper = TRUE) - alpha_tail,
+      interval = c(-1, 1),
+      tol = 1e-12,
+      maxiter = 2000
+    )$root
+
+    c(lwr, upr)
+  }
+
+  # Function to find counternull values.
   # The counternull is the value for which P(rho > x) = P(rho < null value).
-  # The tail probabilities are integrated directly instead of using
-  # 1 - cdf because this loses all precision for extreme tails (i.e. large n).
+  # Solving on the log-probability scale keeps relative accuracy even when
+  # tail probabilities are far below machine epsilon (e.g. 1e-100).
   find_counternulls <- function(null_values, r, n) {
+    if (null_values <= -1) {
+      return(1)
+    }
+    if (null_values >= 1) {
+      return(-1)
+    }
+
+    tiny <- .Machine$double.xmin
+    safe_log <- function(p) log(pmax(p, tiny))
+
     lower_tail_null <- tail_prob(null_values, r = r, n = n)
 
     if (lower_tail_null <= 1 / 2) {
-      zero_fun <- function(x, target, r, n) {
-        tail_prob(x, r = r, n = n, upper = TRUE) - target
+      if (lower_tail_null <= tiny) {
+        return(1)
       }
-      target <- lower_tail_null
+      log_target <- log(lower_tail_null)
+      zero_fun <- function(x) {
+        safe_log(tail_prob(x, r = r, n = n, upper = TRUE)) - log_target
+      }
     } else {
-      zero_fun <- function(x, target, r, n) {
-        tail_prob(x, r = r, n = n) - target
+      upper_tail_null <- tail_prob(null_values, r = r, n = n, upper = TRUE)
+      if (upper_tail_null <= tiny) {
+        return(-1)
       }
-      target <- tail_prob(null_values, r = r, n = n, upper = TRUE)
+      log_target <- log(upper_tail_null)
+      zero_fun <- function(x) {
+        safe_log(tail_prob(x, r = r, n = n, upper = FALSE)) - log_target
+      }
     }
 
     uniroot(
       zero_fun,
-      r = r,
-      n = n,
-      target = target,
       interval = c(-1, 1),
-      tol = 1e-12
+      tol = 1e-12,
+      maxiter = 2000
     )$root
   }
+
+  eps <- 1e-10
+  grid <- prob_grid(n_values, eps = eps)
+  q_tail <- qnorm(grid$p_tail)
+  z_grid <- ifelse(grid$is_lower, q_tail, -q_tail)
 
   res_list <- list()
 
@@ -227,20 +338,26 @@ cdist_corr_exact <- function(
   counternull_list <- list()
 
   for (i in seq_along(estimate)) {
-    limits <- c(-1, 1)
+    # Use Fisher's z approximate quantiles to concentrate grid points around
+    # the distribution peak even for large n or |r| close to 1.
+    se_approx <- 1 / sqrt(n[i] - 3)
+    x_grid <- tanh(atanh(estimate[i]) + z_grid * se_approx)
 
     x_calc <- c(
       estimate[i],
       null_values,
-      seq(limits[1], limits[2], length.out = (n_values + 2))
+      x_grid
     )
-    x_calc <- x_calc[!(x_calc %in% c(-1, 1))]
+    x_calc <- x_calc[abs(x_calc) < 1]
+
+    grid_probs <- grid_cdf_and_tail(x_calc, r = estimate[i], n = n[i])
 
     res_list[[length(res_list) + 1]] <- cdist_res_matrix(
       x = x_calc,
-      cdf = tail_prob(x_calc, r = estimate[i], n = n[i]),
+      cdf = grid_probs$cdf,
       dens = conf_dens_corr(x_calc, r = estimate[i], n = n[i]),
-      i = i
+      i = i,
+      p_one = grid_probs$p_one
     )
 
     # Confidence intervals
@@ -317,64 +434,47 @@ cdist_corr_exact <- function(
     uniroot(zero_fun, r = r, n = n, interval = c(-1, 1), tol = 1e-12)$root
   }
 
-  # Find the root of the derivative of the pdf numerically
+  # Find the root of the derivative of the pdf numerically.
+  # The strictly positive prefactor is dropped unconditionally: it does not
+  # change the roots, avoids underflow/overflow for large n, and stays finite
+  # across the entire closed interval [-1, 1] because |r| < 1 keeps
+  # (1 + r * rho) / 2 strictly inside (0, 1).
   mode_fun <- function(r, n) {
-    # `drop_positive_factor` removes the strictly positive factor that
-    # multiplies the derivative. This does not change its roots but avoids
-    # underflow to exactly 0 at the ends of the search interval for large n.
-    pdf_deriv <- function(rho, r, n, drop_positive_factor = FALSE) {
-      nu <- (n - 1)
+    nu <- (n - 1)
+    gamma_ratio_1 <- exp(lgamma(nu - 1) - lgamma(1 / 2 + nu))
+    gamma_ratio_2 <- exp(lgamma(nu - 1) - lgamma(3 / 2 + nu))
 
-      # The powers and the gamma ratios are combined on the log scale
-      # because gamma() overflows to Inf for large n
-      log_powers <- (1 / 2 * (nu - 1)) *
-        log1p(-r^2) +
-        (-1 / 2 - nu) * log1p(-r * rho) +
-        (1 / 2 * (nu - 4)) * log1p(-rho^2)
-      gamma_ratio_1 <- exp(lgamma(nu - 1) - lgamma(1 / 2 + nu))
-      gamma_ratio_2 <- exp(lgamma(nu - 1) - lgamma(3 / 2 + nu))
-      positive_factor <- if (drop_positive_factor) 1 else exp(log_powers)
-
-      -1 /
-        (8 * sqrt(2 * pi)) *
-        positive_factor *
-        (nu - 1) *
-        nu *
-        (4 *
-          (2 * (nu - 2) * rho + r * (1 - 2 * nu + 3 * rho^2)) *
-          (gsl::hyperg_2F1(
-            -1 / 2,
-            3 / 2,
-            1 / 2 + nu,
-            1 / 2 * (1 + r * rho),
+    pdf_deriv_core <- function(rho) {
+      -(4 *
+        (2 * (nu - 2) * rho + r * (1 - 2 * nu + 3 * rho^2)) *
+        gsl::hyperg_2F1(
+          -1 / 2,
+          3 / 2,
+          1 / 2 + nu,
+          1 / 2 * (1 + r * rho),
+          strict = FALSE
+        ) *
+        gamma_ratio_1 +
+        3 *
+          r *
+          (r * rho - 1) *
+          (rho^2 - 1) *
+          gsl::hyperg_2F1(
+            1 / 2,
+            5 / 2,
+            3 / 2 + nu,
+            1 / 2 * (1 + rho * r),
             strict = FALSE
-          )) *
-          gamma_ratio_1 +
-          3 *
-            r *
-            (r * rho - 1) *
-            (rho^2 - 1) *
-            (gsl::hyperg_2F1(
-              1 / 2,
-              5 / 2,
-              3 / 2 + nu,
-              1 / 2 * (1 + rho * r),
-              strict = FALSE
-            ) *
-              gamma_ratio_2))
+          ) *
+          gamma_ratio_2)
     }
-    bounds <- c(-0.99999, 0.99999)
-    deriv_at_bounds <- pdf_deriv(bounds, r = r, n = n)
-    drop_factor <- !all(is.finite(deriv_at_bounds)) || any(deriv_at_bounds == 0)
 
     uniroot(
-      pdf_deriv,
-      r = r,
-      n = n,
-      drop_positive_factor = drop_factor,
-      lower = bounds[1],
-      upper = bounds[2],
-      tol = 1e-12
+      pdf_deriv_core,
+      lower = -1,
+      upper = 1,
+      tol = 1e-12,
+      maxiter = 2000
     )$root
   }
 

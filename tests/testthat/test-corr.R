@@ -266,6 +266,79 @@ test_that("the mean of the Fisher z distribution is found for narrow distributio
   expect_equal(res$point_est$est_mean, 0.8, tolerance = 1e-4)
 })
 
+test_that("exact Pearson handles extreme correlations near +-1 and extreme counternulls", {
+  skip_on_cran()
+
+  # mode_fun() used to fail for |r| > 0.99999 because bounds were hardcoded
+  for (r in c(0.999995, -0.999995)) {
+    expect_no_error(
+      res <- cd(estimate = r, n = 50, type = "pearson", n_values = 40L, conf_level = 0.95)
+    )
+    expect_true(is.finite(res$point_est$est_mode))
+    expect_equal(res$point_est$est_mode, r, tolerance = 1e-5)
+  }
+
+  # Extreme tail counternull for narrow distribution (p ~ 7.3e-15)
+  res_narrow <- cd(
+    estimate = 0.99,
+    n = 500,
+    type = "pearson",
+    n_values = 40L,
+    null_values = 0.98
+  )
+  cn <- res_narrow$counternull_frame$counternull
+  check <- cd(
+    estimate = 0.99,
+    n = 500,
+    type = "pearson",
+    n_values = 20L,
+    null_values = c(0.98, cn)
+  )$res_frame
+  p_null <- check$p_two[match(0.98, check$values)]
+  p_cn <- check$p_two[match(cn, check$values)]
+  expect_equal(p_cn, p_null, tolerance = 1e-6)
+})
+
+test_that("exact Pearson upper tail p-values avoid cancellation and one-sided splits at median", {
+  skip_on_cran()
+
+  # Upper tail at x = 0.90 has p_two ~ 6e-18 (used to cancel to 0 and s_val = Inf)
+  res <- cd(
+    estimate = 0.5,
+    n = 100,
+    type = "pearson",
+    n_values = 40L,
+    null_values = 0.90
+  )
+  row_90 <- res$res_frame[res$res_frame$values == 0.90, ]
+  expect_gt(row_90$p_two, 0)
+  expect_true(is.finite(row_90$s_val))
+
+  # Skewed exact Pearson splits one-sided branches at the median, not estimate
+  res_skew <- cd(
+    estimate = 0.8,
+    n = 5,
+    type = "pearson",
+    alternative = "one_sided",
+    n_values = 100L
+  )
+  med <- res_skew$point_est$est_median
+  rows <- res_skew$res_frame
+  expect_true(all(rows$values[rows$hypothesis == "greater"] < med))
+  expect_true(all(rows$values[rows$hypothesis == "less"] >= med))
+})
+
+test_that("narrow rank correlation grid retains dense coverage around the estimate", {
+  res <- suppressWarnings(conf_dist(
+    estimate = 0.99,
+    n = 50000,
+    type = "spearman",
+    n_values = 1000L,
+    plot = FALSE
+  ))
+  expect_gt(sum(!is.na(res$res_frame$values)), 200L)
+})
+
 # The exact Pearson tests above are skipped on CRAN; this one is fast and
 # keeps the exact distribution covered there
 test_that("exact Pearson results are plausible (also run on CRAN)", {

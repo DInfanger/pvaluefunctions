@@ -9,7 +9,7 @@
 #' @importFrom ggplot2 scale_x_continuous scale_y_continuous scale_y_reverse
 #' @importFrom ggplot2 sec_axis theme theme_bw vars xlab ylab
 #' @importFrom rlang .data
-#' @importFrom stats dchisq dnorm dt integrate pchisq pnorm pt qchisq qnorm qt
-#' @importFrom stats uniroot
+#' @importFrom stats approx dchisq dnorm dt integrate pchisq plogis pnorm pt
+#' @importFrom stats qchisq qlogis qnorm qt uniroot
 ## usethis namespace: end
 NULL

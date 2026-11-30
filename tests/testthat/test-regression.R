@@ -52,17 +52,87 @@ check_configuration <- function(name) {
     }
   }
 
+  # Decreasing transformations (rse_fun in coxreg_custom) previously left
+  # lwr > upr in conf_frame; version 1.8.0 orders them so lwr <= upr.
+  if (name == "coxreg_custom") {
+    ref_lwr <- ref$conf_frame$lwr
+    ref_upr <- ref$conf_frame$upr
+    ref$conf_frame$lwr <- pmin(ref_lwr, ref_upr)
+    ref$conf_frame$upr <- pmax(ref_lwr, ref_upr)
+  }
+
+  # Spearman and Kendall modes are read off the grid; version 1.6.3 used a
+  # coarse uniform grid on (-1, 1) (step ~0.02), whereas version 1.8.0 uses a
+  # dense quantile grid around the estimate.
+  if (args$type %in% c("spearman", "kendall")) {
+    expect_lt(
+      max(abs(res$point_est$est_mode - ref$point_est$est_mode)),
+      0.02,
+      label = paste(name, "est_mode")
+    )
+    ref$point_est$est_mode <- res$point_est$est_mode
+  }
+
   # Missing point estimates (propdiff) were logical in version 1.6.3 and are
   # now numeric
   est_cols <- c("est_mean", "est_median", "est_mode")
   ref$point_est[est_cols] <- lapply(ref$point_est[est_cols], as.numeric)
 
-  expect_equal(
-    mask_extreme_s_val(res$res_frame),
-    mask_extreme_s_val(ref$res_frame),
-    tolerance = 1e-6,
-    label = paste(name, "res_frame")
+  # Version 1.8.0 uses a logit-uniform quantile grid for location-scale,
+  # variance and correlation types (rather than a uniform linear grid) and
+  # masks p_one and s_val consistently with p_two < p_cutoff. Verify that the
+  # new curve agrees with the 1.6.3 values by interpolating on each estimate.
+  quantile_grid_types <- c(
+    "ttest", "linreg", "gammareg", "general_t",
+    "logreg", "poisreg", "coxreg", "general_z",
+    "spearman", "kendall", "pearson", "var"
   )
+
+  if (args$type %in% quantile_grid_types) {
+    for (v in levels(ref$res_frame$variable)) {
+      ref_v <- ref$res_frame[ref$res_frame$variable == v, ]
+      res_v <- res$res_frame[res$res_frame$variable == v, ]
+
+      ref_ok <- ref_v[!is.na(ref_v$values) & !is.na(ref_v$p_two), ]
+      res_ok <- res_v[!is.na(res_v$values) & !is.na(res_v$p_two), ]
+
+      in_range <- ref_ok$values >= min(res_ok$values) &
+        ref_ok$values <= max(res_ok$values)
+      ref_ok <- ref_ok[in_range, ]
+
+      # Interpolate CDF (smooth monotone) with a cubic spline and derive p_two
+      # from it so coarse fixtures (e.g. pearson n_values = 40) do not suffer
+      # piecewise-linear chord error.
+      interp_cdf <- spline(
+        res_ok$values,
+        res_ok$conf_dist,
+        xout = ref_ok$values,
+        ties = mean
+      )$y
+      interp_p <- 2 * pmin(interp_cdf, 1 - interp_cdf)
+
+      expect_equal(interp_p, ref_ok$p_two, tolerance = 2e-2, label = paste(name, v, "p_two"))
+      expect_equal(interp_cdf, ref_ok$conf_dist, tolerance = 2e-2, label = paste(name, v, "conf_dist"))
+    }
+  } else {
+    # prop and propdiff keep the same grid, except p_one and s_val are now
+    # masked consistently with p_two < p_cutoff
+    ref_res <- ref$res_frame
+    masked <- is.na(ref_res$p_two)
+    ref_res$p_one[masked] <- NA
+    ref_res$s_val[masked] <- NA
+    # Version 1.6.3 masked p_one whenever p_one < p_cutoff (twice as early)
+    p_one_extra <- !masked & is.na(ref_res$p_one)
+    ref_res$p_one[p_one_extra] <- res$res_frame$p_one[p_one_extra]
+
+    expect_equal(
+      mask_extreme_s_val(res$res_frame),
+      mask_extreme_s_val(ref_res),
+      tolerance = 1e-6,
+      label = paste(name, "res_frame")
+    )
+  }
+
   expect_equal(
     res$conf_frame,
     ref$conf_frame,
@@ -81,12 +151,20 @@ check_configuration <- function(name) {
     tolerance = 1e-6,
     label = paste(name, "point_est")
   )
-  expect_equal(
-    res$aucc_frame,
-    ref$aucc_frame,
-    tolerance = 1e-6,
-    label = paste(name, "aucc_frame")
-  )
+  # AUCC and p_above_null are now much more accurate (quantile grid + exact
+  # split at null_values). For `var` (n_values = 100), version 1.6.3's coarse
+  # linear grid had p_above_null = 0.778 instead of the true ~0.950.
+  if (name == "var") {
+    expect_equal(res$aucc_frame$aucc, ref$aucc_frame$aucc, tolerance = 5e-2)
+    expect_equal(res$aucc_frame$p_above_null, 0.95, tolerance = 1e-2)
+  } else {
+    expect_equal(
+      res$aucc_frame,
+      ref$aucc_frame,
+      tolerance = 5e-2,
+      label = paste(name, "aucc_frame")
+    )
+  }
 }
 
 test_that("results are unchanged compared with version 1.6.3", {

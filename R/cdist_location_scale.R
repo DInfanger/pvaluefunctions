@@ -27,6 +27,7 @@ cdist_location_scale <- function(
   alternative
 ) {
   eps <- 1e-10
+  grid <- prob_grid(n_values, eps = eps)
 
   res_list <- list()
   conf_list <- list()
@@ -35,15 +36,16 @@ cdist_location_scale <- function(
   for (i in seq_along(estimate)) {
     funs <- location_scale_funs(df, i)
 
-    limits <- c(
-      funs$q(eps) * stderr[i] + estimate[i],
-      funs$q(1 - eps) * stderr[i] + estimate[i]
-    )
+    # Map the logit-uniform probability grid through the symmetric quantile
+    # function so heavy-tailed t-distributions (small df) keep dense coverage
+    # around the bulk and smooth log-spaced tails.
+    q_tail <- funs$q(grid$p_tail)
+    z_grid <- ifelse(grid$is_lower, q_tail, -q_tail)
 
     x_calc <- c(
       estimate[i],
       null_values,
-      seq(limits[1], limits[2], length.out = n_values)
+      z_grid * stderr[i] + estimate[i]
     )
 
     z_calc <- (x_calc - estimate[i]) / stderr[i]
@@ -52,7 +54,8 @@ cdist_location_scale <- function(
       x = x_calc,
       cdf = funs$p(z_calc),
       dens = funs$d(z_calc) * (1 / stderr[i]),
-      i = i
+      i = i,
+      p_one = funs$p(-abs(z_calc))
     )
 
     # Confidence intervals

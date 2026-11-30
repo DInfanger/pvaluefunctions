@@ -215,6 +215,12 @@ validate_args <- function(
   check_flag(plot, call = call)
 
   check_number(n_values, lower = 2, call = call)
+  if (n_values != round(n_values)) {
+    cli::cli_abort(
+      "{.arg n_values} must be a whole number >= 2.",
+      call = call
+    )
+  }
   check_number(
     plot_p_limit,
     lower = 0,
@@ -233,9 +239,17 @@ validate_args <- function(
   check_count(ncol, call = call)
 
   plot_p_limit <- round(plot_p_limit, 10)
+  cut_logyaxis <- round(cut_logyaxis, 10)
 
   if (plot_p_limit == 0 && isTRUE(log_yaxis)) {
     cli::cli_abort("Cannot plot 0 on logarithmic axis.", call = call)
+  }
+
+  if (cut_logyaxis == 0 && isTRUE(log_yaxis)) {
+    cli::cli_abort(
+      "{.arg cut_logyaxis} is too small (rounds to 0 at 10 decimal places) for a logarithmic y-axis.",
+      call = call
+    )
   }
 
   if (plot_p_limit >= 0.5 && alternative %in% "one_sided") {
@@ -313,6 +327,13 @@ validate_args <- function(
   if (type %in% c("pearson", "spearman", "kendall", "prop") && is.null(n)) {
     cli::cli_abort(
       "Please provide the sample size for correlations and proportions.",
+      call = call
+    )
+  }
+
+  if (type %in% "propdiff" && is.null(n)) {
+    cli::cli_abort(
+      "Please provide exactly two estimates and two sample sizes (n) for a difference in proportions.",
       call = call
     )
   }
@@ -419,7 +440,7 @@ validate_args <- function(
     )
   }
 
-  if (type %in% "propdiff" && !is.null(est_names) && (length(est_names) > 1L)) {
+  if (type %in% "propdiff" && !is.null(est_names) && (length(est_names) != 1L)) {
     cli::cli_abort(
       "Provide only one estimate name for a proportion difference.",
       call = call

@@ -33,14 +33,17 @@ importFrom(ggplot2,
 )
 importFrom(rlang,.data)
 importFrom(stats,
+  approx,
   dchisq,
   dnorm,
   dt,
   integrate,
   pchisq,
+  plogis,
   pnorm,
   pt,
   qchisq,
+  qlogis,
   qnorm,
   qt,
   uniroot

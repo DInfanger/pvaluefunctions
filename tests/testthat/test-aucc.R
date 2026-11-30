@@ -24,10 +24,23 @@ test_that("compute_aucc() integrates a triangular p-value function", {
   expect_named(with_null, c("variable", "aucc", "null", "p_above_null"))
   expect_equal(with_null$aucc, c(1, 1, 1))
   expect_equal(with_null$null, c(-1, 0, 0.5))
-  # Area above -1, 0 and 0.5: all, half, and 1/8 of the total area. Only grid
-  # points strictly above the null value are used, so the strip between the
-  # null value and the next grid point (width 0.01) is missing.
-  expect_equal(with_null$p_above_null, c(1, 0.5, 0.125), tolerance = 0.02)
+  # Area above -1, 0 and 0.5: all, half, and 1/8 of the total area. Because
+  # null_values is included (or interpolated), the split is exact.
+  expect_equal(with_null$p_above_null, c(1, 0.5, 0.125), tolerance = 1e-12)
+})
+
+test_that("compute_aucc() interpolates null values between grid points", {
+  x <- c(-1, 0, 1)
+  res_frame <- data.frame(
+    values = x,
+    p_two = c(0, 1, 0),
+    variable = 1
+  )
+  res <- compute_aucc(res_frame, n_estimates = 1, null_values = c(-0.5, 0.5))
+
+  # Triangle of area 1: above -0.5 is 7/8, above 0.5 is 1/8
+  expect_equal(res$aucc, c(1, 1))
+  expect_equal(res$p_above_null, c(0.875, 0.125))
 })
 
 test_that("compute_aucc() handles several estimates", {
@@ -41,5 +54,5 @@ test_that("compute_aucc() handles several estimates", {
 
   expect_equal(res$variable, 1:2)
   expect_equal(res$aucc, c(1, 2))
-  expect_equal(res$p_above_null, c(0.5, 0.5), tolerance = 0.03)
+  expect_equal(res$p_above_null, c(0.5, 0.5), tolerance = 1e-12)
 })

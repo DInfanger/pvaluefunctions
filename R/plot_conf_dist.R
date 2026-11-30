@@ -10,10 +10,9 @@ plot_conf_dist <- function(
   alternative,
   conf_level,
   null_values,
-  trans,
-  trans_fun,
   x_scale,
   xlim,
+  xlim_supplied = FALSE,
   p_cutoff,
   log_yaxis,
   cut_logyaxis,
@@ -118,10 +117,22 @@ plot_conf_dist <- function(
     )
   }
 
-  # Create a ggplot2-object with no geoms
+  # Create a ggplot2-object with no geoms.
+  # When faceting multiple estimates with free x-axes and no user-supplied
+  # xlim, trim extreme tail rows for cdf/pdf so each panel frames its own bulk.
+  free_facets <- n_est >= 2L && isFALSE(together) && isFALSE(xlim_supplied)
+  plot_data <- res$res_frame
+
+  if (free_facets && plot_type %in% c("cdf", "pdf")) {
+    plot_data <- plot_data[
+      is.na(plot_data$p_two) | plot_data$p_two >= p_cutoff,
+      ,
+      drop = FALSE
+    ]
+  }
 
   p <- ggplot(
-    res$res_frame,
+    plot_data,
     aes(x = .data$values, y = .data[[y_var]], group = .data$variable)
   ) +
     theme_bw()
@@ -146,10 +157,9 @@ plot_conf_dist <- function(
       theme(
         legend.position = "none"
       )
-  } else if (
-    alternative == "two_sided" && (!multi_together || isTRUE(same_color))
-  ) {
-    # For only one two-sided p-value curve, set the color to black
+  } else if (!multi_together || isTRUE(same_color)) {
+    # Single two-sided curve, faceted two-sided curves, or multiple curves
+    # plotted together in a single color (two-sided or one-sided)
     p <- p + geom_line(linewidth = 1.5, colour = col)
   } else {
     # For 2 or more estimates plotted together: set the colors according to "Set1" palette
@@ -254,7 +264,10 @@ plot_conf_dist <- function(
   # For s-value curves: inverted the y-axis and transform it according to log2
 
   if (plot_type %in% "s_val") {
-    s_val_max <- max(res$res_frame$s_val, na.rm = TRUE)
+    # Use finite s-values only so plot_p_limit = 0 or extreme tails do not
+    # produce Inf limits that crash pretty_breaks().
+    finite_s <- plot_data$s_val[is.finite(plot_data$s_val)]
+    s_val_max <- if (length(finite_s) > 0L) max(finite_s) else 1
 
     # The inverted axis is a regular axis with the limits in ascending order
     # while the default axis is a reversed axis
@@ -273,10 +286,7 @@ plot_conf_dist <- function(
         sec.axis = sec_axis(
           transform = ~ . + log2(2),
           name = ylab_sec,
-          breaks = scales::pretty_breaks(n = 10)(c(
-            1,
-            -log2(min(res$res_frame$p_two, na.rm = TRUE) / 2)
-          ))
+          breaks = scales::pretty_breaks(n = 10)(c(1, s_val_max + 1))
         )
       )
   }
@@ -312,9 +322,25 @@ plot_conf_dist <- function(
     p <- p + scale_x_continuous(breaks = scales::pretty_breaks(n = 10))
   }
 
-  # Set x-limits now
+  # Set x-limits unless faceting multiple estimates with free x-scales
 
-  p <- p + coord_cartesian(xlim = xlim, expand = TRUE)
+  if (!free_facets) {
+    p <- p + coord_cartesian(xlim = xlim, expand = TRUE)
+  }
+
+  #-----------------------------------------------------------------------------
+  # Facets for multiple estimates not plotted together
+  #-----------------------------------------------------------------------------
+
+  if (n_est >= 2 && isFALSE(together)) {
+    p <- p +
+      facet_wrap(
+        vars(.data$variable),
+        nrow = nrow,
+        ncol = ncol,
+        scales = if (plot_type %in% "pdf") "free" else "free_x"
+      )
+  }
 
   #-----------------------------------------------------------------------------
   # Horizontal lines at the significance levels if specified
@@ -335,39 +361,43 @@ plot_conf_dist <- function(
   #-----------------------------------------------------------------------------
 
   if (!is.null(null_values)) {
-    x_range <- ggplot_build(p)$layout$panel_params[[1]]$x.range
+    built <- ggplot_build(p)
+    panel_params <- built$layout$panel_params
+    null_lines <- res$counternull_frame
 
-    if (trans %in% "exp" && x_scale %in% "log") {
-      # If the x-axis was log-transformed, we need to backtransform the plotting limits because they are given on the log-scale
-      plot_limits <- trans_fun(x_range)
-    } else if (!trans %in% "exp" && x_scale %in% "log") {
-      plot_limits <- exp(x_range)
+    # Check each null value against its corresponding panel's x-axis range
+    if (n_est >= 2 && isFALSE(together)) {
+      panel_idx <- as.integer(
+        built$layout$layout$PANEL[
+          match(null_lines$variable, built$layout$layout$variable)
+        ]
+      )
     } else {
-      plot_limits <- x_range
+      panel_idx <- rep(1L, nrow(null_lines))
     }
 
-    # Which null_values are outside of the plotting limits
-
-    null_outside_plot <- which(
-      (res$counternull_frame$null_value <= plot_limits[1]) |
-        (res$counternull_frame$null_value >= plot_limits[2])
+    is_outside <- vapply(
+      seq_len(nrow(null_lines)),
+      function(k) {
+        x_range <- panel_params[[panel_idx[k]]]$x.range
+        # On a log x-axis, panel x.range is on the natural-log scale
+        plot_limits <- if (x_scale %in% "log") exp(x_range) else x_range
+        val <- null_lines$null_value[k]
+        is.na(val) || (val <= plot_limits[1]) || (val >= plot_limits[2])
+      },
+      logical(1L)
     )
 
-    # Only add lines for those null values that are inside the plotting limits
-
-    null_lines <- res$counternull_frame
+    null_outside_plot <- which(is_outside)
 
     if (length(null_outside_plot) > 0) {
       # Print a message that shows which null values were outside of the x-axis limits.
-
-      nulls_outside <- unique(
-        res$counternull_frame$null_value[null_outside_plot]
-      )
+      nulls_outside <- unique(null_lines$null_value[null_outside_plot])
       cli::cli_inform(
         "The following null values are outside of the specified x-axis range (xlim) and are not shown: {.val {nulls_outside}}"
       )
 
-      null_lines <- null_lines[-null_outside_plot, ]
+      null_lines <- null_lines[-null_outside_plot, , drop = FALSE]
     }
 
     if (nrow(null_lines) > 0L) {
@@ -379,20 +409,6 @@ plot_conf_dist <- function(
           linewidth = 0.5
         )
     }
-  }
-
-  #-----------------------------------------------------------------------------
-  # Facets for multiple estimates not plotted together
-  #-----------------------------------------------------------------------------
-
-  if (n_est >= 2 && isFALSE(together)) {
-    p <- p +
-      facet_wrap(
-        vars(.data$variable),
-        nrow = nrow,
-        ncol = ncol,
-        scales = if (plot_type %in% "pdf") "free" else "free_x"
-      )
   }
 
   #-----------------------------------------------------------------------------

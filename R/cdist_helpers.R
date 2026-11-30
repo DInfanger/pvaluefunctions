@@ -80,17 +80,44 @@ two_sided_level <- function(conf_level, alternative) {
   )
 }
 
+# Internal helper: symmetric logit-uniform probability grid in (eps, 1 - eps).
+# Returns a list with:
+#   is_lower: logical vector, TRUE for points in the lower half (p <= 0.5)
+#   p_tail:   smaller tail probability min(p, 1 - p), avoiding 1 - p cancellation
+# Uniform spacing on the logit scale puts ~33% of grid points in the bulk
+# (p_two >= 0.001) and log-spaces points evenly across every tail decade,
+# keeping plots and trapezoidal AUCC accurate even for heavy-tailed or narrow
+# distributions.
+prob_grid <- function(n_values, eps = 1e-10) {
+  lo <- qlogis(eps)
+  z <- seq(lo, -lo, length.out = n_values)
+
+  list(
+    is_lower = z <= 0,
+    p_tail = plogis(-abs(z))
+  )
+}
+
 # Internal helper: result matrix for estimate i with the columns values,
 # confidence distribution, confidence density, two-sided p-value, one-sided
-# p-value and the index of the estimate.
-cdist_res_matrix <- function(x, cdf, dens, i) {
+# p-value and the index of the estimate. When `p_one` (the smaller tail
+# probability) is supplied directly, extreme tails avoid cancellation from
+# `1 - cdf` or `1 - 2 * abs(cdf - 0.5)`.
+cdist_res_matrix <- function(x, cdf, dens, i, p_one = NULL) {
+  cdf <- pmin(pmax(cdf, 0), 1)
+  if (is.null(p_one)) {
+    p_one <- pmin(cdf, 1 - cdf)
+  }
+  p_one <- pmin(pmax(p_one, 0), 0.5)
+  p_two <- pmin(2 * p_one, 1)
+
   matrix(
     c(
       x,
       cdf,
       dens,
-      1 - 2 * abs(cdf - (1 / 2)),
-      (1 / 2) - abs(cdf - (1 / 2)),
+      p_two,
+      p_one,
       rep(i, length(x))
     ),
     ncol = 6

@@ -261,3 +261,19 @@ test_that("probabilities and densities are valid for all regression configuratio
     expect_false(any(is.nan(rows$s_val)), label = name)
   }
 })
+
+test_that("p_val cutoff masks values, p_two, p_one and s_val on identical rows", {
+  res <- conf_dist(
+    estimate = 0.5,
+    stderr = 0.2,
+    type = "general_z",
+    n_values = 500L,
+    plot_p_limit = 0.05,
+    plot = FALSE
+  )
+  rows <- res$res_frame
+
+  expect_identical(is.na(rows$p_one), is.na(rows$p_two))
+  expect_identical(is.na(rows$s_val), is.na(rows$p_two))
+  expect_identical(is.na(rows$values), is.na(rows$p_two))
+})

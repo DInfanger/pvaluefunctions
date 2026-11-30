@@ -18,4 +18,7 @@
 ^\.claude$
 ^dev$
 ^vignettes/.*\.md$
+^vignettes/.*\.html$
+^vignettes/.*\.R$
+^.*\.code-workspace$
 ^\.posit/assistant$

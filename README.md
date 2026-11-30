@@ -1,25 +1,25 @@
 pvaluefunctions
 ================
 
--   [*P*-value functions
-    <img src="man/figures/logo3.svg" align="right" width="120" />](#p-value-functions-)
-    -   [Accompanying paper](#accompanying-paper)
-        -   [Recreation of the figures in the
-            paper](#recreation-of-the-figures-in-the-paper)
-    -   [Overview](#overview)
-    -   [Installation](#installation)
-    -   [Dependencies](#dependencies)
-    -   [Examples](#examples)
-    -   [References](#references)
-    -   [Contact](#contact)
-    -   [Session info](#session-info)
-    -   [License](#license)
+- [*P*-value functions
+  <img src="man/figures/logo3.svg" align="right" width="120" />](#p-value-functions-)
+  - [Accompanying paper](#accompanying-paper)
+    - [Recreation of the figures in the
+      paper](#recreation-of-the-figures-in-the-paper)
+  - [Overview](#overview)
+  - [Installation](#installation)
+  - [Dependencies](#dependencies)
+  - [Examples](#examples)
+  - [References](#references)
+  - [Contact](#contact)
+  - [Session info](#session-info)
+  - [License](#license)
 
 <!-- README.md is generated from README.Rmd. Please edit that file -->
 
 # *P*-value functions <img src="man/figures/logo3.svg" align="right" width="120" />
 
-[![CRAN\_Status\_Badge](https://cranlogs.r-pkg.org:443/badges/grand-total/pvaluefunctions)](https://cran.r-project.org/package=pvaluefunctions)
+[![CRAN_Status_Badge](https://www.r-pkg.org/badges/version/pvaluefunctions)](https://cran.r-project.org/package=pvaluefunctions)
 [![downloads](https://cranlogs.r-pkg.org/badges/pvaluefunctions)](https://cran.r-project.org/package=pvaluefunctions)
 [![total
 downloads](https://cranlogs.r-pkg.org/badges/grand-total/pvaluefunctions)](https://cranlogs.r-pkg.org/badges/grand-total/pvaluefunctions)
@@ -64,22 +64,22 @@ installed from GitHub with
 The package depends on the following R packages, which are installed
 automatically together with the package:
 
--   [cli](https://cran.r-project.org/package=cli)
--   [ggplot2](https://cran.r-project.org/package=ggplot2)
--   [gsl](https://cran.r-project.org/package=gsl)
--   [rlang](https://cran.r-project.org/package=rlang)
--   [scales](https://cran.r-project.org/package=scales)
+- [cli](https://cran.r-project.org/package=cli)
+- [ggplot2](https://cran.r-project.org/package=ggplot2)
+- [gsl](https://cran.r-project.org/package=gsl)
+- [rlang](https://cran.r-project.org/package=rlang)
+- [scales](https://cran.r-project.org/package=scales)
 
 ## Examples
 
 For more examples and code, see the
 [vignette](https://CRAN.R-project.org/package=pvaluefunctions/vignettes/pvaluefun.html).
 
-<img src="man/figures/README-ttest_pval-1.png" width="70%" style="display: block; margin: auto auto auto 0;" />
+<img src="man/figures/README-ttest_pval-1.png" alt="" width="70%" style="display: block; margin: auto auto auto 0;" />
 
-<img src="man/figures/README-ttest_sval-1.png" width="70%" style="display: block; margin: auto auto auto 0;" />
+<img src="man/figures/README-ttest_sval-1.png" alt="" width="70%" style="display: block; margin: auto auto auto 0;" />
 
-<img src="man/figures/README-benderfig1-1.png" width="70%" style="display: block; margin: auto auto auto 0;" />
+<img src="man/figures/README-benderfig1-1.png" alt="" width="70%" style="display: block; margin: auto auto auto 0;" />
 
 ## References
 
@@ -129,38 +129,42 @@ distribution estimator of a parameter: A review. *Internat Statist Rev.*
 
 ## Contact
 
-[Denis Infanger](https://udem.insel.ch/de/die-klinik-udem/details/person/detail/denis-infanger)
+[Denis
+Infanger](https://udem.insel.ch/de/die-klinik-udem/details/person/detail/denis-infanger)
 
 ## Session info
 
-    #> R version 4.0.5 (2021-03-31)
-    #> Platform: x86_64-w64-mingw32/x64 (64-bit)
-    #> Running under: Windows 10 x64 (build 19042)
+    #> R version 4.6.2 (2026-10-29 ucrt)
+    #> Platform: x86_64-w64-mingw32/x64
+    #> Running under: Windows 11 x64 (build 26300)
     #> 
     #> Matrix products: default
+    #>   LAPACK version 3.12.1
     #> 
     #> locale:
-    #> [1] LC_COLLATE=German_Switzerland.1252  LC_CTYPE=German_Switzerland.1252   
-    #> [3] LC_MONETARY=German_Switzerland.1252 LC_NUMERIC=C                       
-    #> [5] LC_TIME=German_Switzerland.1252    
+    #> [1] LC_COLLATE=German_Switzerland.utf8  LC_CTYPE=German_Switzerland.utf8   
+    #> [3] LC_MONETARY=German_Switzerland.utf8 LC_NUMERIC=C                       
+    #> [5] LC_TIME=German_Switzerland.utf8    
+    #> 
+    #> time zone: Europe/Zurich
+    #> tzcode source: internal
     #> 
     #> attached base packages:
     #> [1] stats     graphics  grDevices utils     datasets  methods   base     
     #> 
     #> other attached packages:
-    #> [1] pvaluefunctions_1.6.2
+    #> [1] pvaluefunctions_1.8.0
     #> 
     #> loaded via a namespace (and not attached):
-    #>  [1] pracma_2.3.3      pillar_1.6.0      compiler_4.0.5    highr_0.9        
-    #>  [5] tools_4.0.5       digest_0.6.27     evaluate_0.14     lifecycle_1.0.0  
-    #>  [9] tibble_3.1.1      gtable_0.3.0      pkgconfig_2.0.3   rlang_0.4.11     
-    #> [13] DBI_1.1.1         yaml_2.2.1        xfun_0.23         stringr_1.4.0    
-    #> [17] dplyr_1.0.6       knitr_1.33        generics_0.1.0    vctrs_0.3.8      
-    #> [21] grid_4.0.5        tidyselect_1.1.1  glue_1.4.2        R6_2.5.0         
-    #> [25] fansi_0.4.2       rmarkdown_2.8     ggplot2_3.3.3     purrr_0.3.4      
-    #> [29] farver_2.1.0      magrittr_2.0.1    scales_1.1.1      ellipsis_0.3.2   
-    #> [33] htmltools_0.5.1.1 assertthat_0.2.1  colorspace_2.0-1  utf8_1.2.1       
-    #> [37] stringi_1.6.1     munsell_0.5.0     crayon_1.4.1
+    #>  [1] vctrs_0.7.3        cli_3.6.6          knitr_1.52         rlang_1.3.0       
+    #>  [5] xfun_0.62          otel_0.3.0         generics_0.1.4     S7_1.0.0          
+    #>  [9] glue_1.8.1         htmltools_0.5.9    scales_1.4.0       rmarkdown_2.32    
+    #> [13] grid_4.6.2         tibble_3.3.1       evaluate_1.0.5     fastmap_1.2.0     
+    #> [17] yaml_2.3.12        lifecycle_1.0.5    compiler_4.6.2     dplyr_1.2.1       
+    #> [21] RColorBrewer_1.1-3 pkgconfig_2.0.3    rstudioapi_0.19.0  farver_2.1.2      
+    #> [25] digest_0.6.39      R6_2.6.1           tidyselect_1.2.1   dichromat_2.0-1   
+    #> [29] pillar_1.11.1      magrittr_2.0.5     withr_3.0.3        tools_4.6.2       
+    #> [33] gtable_0.3.6       ggplot2_4.0.4
 
 ## License
 

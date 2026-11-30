@@ -41,27 +41,27 @@ conf_dist(
 \arguments{
 \item{estimate}{Numerical vector containing the estimate(s).}
 
-\item{n}{Numerical vector containing the sample size(s). Required for correlations, variances, proportions and differences between proportions. Must be equal the number of estimates. Must be whole numbers for proportions and differences between proportions.}
+\item{n}{Numerical vector containing the sample size(s). Required for correlations, variances, proportions and differences between proportions. Must be equal to the number of estimates. Must be whole numbers for proportions and differences between proportions.}
 
-\item{df}{Numerical vector containing the degrees of freedom. Required for statistics based on the \emph{t}-distribution (e.g. linear regression) and \emph{t}-tests. Must be equal the number of estimates.}
+\item{df}{Numerical vector containing the degrees of freedom. Required for statistics based on the \emph{t}-distribution (e.g. linear regression) and \emph{t}-tests. Must be equal to the number of estimates.}
 
-\item{stderr}{Numerical vector containing the standard error(s) of the estimate(s). Required for statistics based on the \emph{t}-distribution (e.g. linear regression) and the normal distribution (e.g. logistic regression). Must be equal the number of estimate(s).}
+\item{stderr}{Numerical vector containing the standard error(s) of the estimate(s). Required for statistics based on the \emph{t}-distribution (e.g. linear regression) and the normal distribution (e.g. logistic regression). Must be equal to the number of estimates.}
 
-\item{tstat}{Numerical vector containing the \emph{t}-statistic(s). Required for \emph{t}-tests (means and mean differences). Must be equal the number of estimates.}
+\item{tstat}{Numerical vector containing the \emph{t}-statistic(s). Required for \emph{t}-tests (means and mean differences). Must be equal to the number of estimates.}
 
 \item{type}{String indicating the type of the estimate. Must be one of the following: \code{ttest}, \code{linreg}, \code{gammareg}, \code{general_t}, \code{logreg}, \code{poisreg}, \code{coxreg}, \code{general_z}, \code{pearson}, \code{spearman}, \code{kendall}, \code{var}, \code{prop}, \code{propdiff}.}
 
 \item{plot_type}{String indicating the type of plot. Must be one of the following: \code{cdf} (confidence distribution), \code{pdf} (confidence density), \code{p_val} (\emph{p}-value function, the default), \code{s_val} (Surprisal value functions). For differences between independent proportions, only \emph{p}-value functions and Surprisal values are available.}
 
-\item{n_values}{(optional) Integer indicating the number of points that are used to generate the graphics. Must be at least 2. The higher this number, the higher the computation time and resolution.}
+\item{n_values}{(optional) Integer indicating the number of points that are used to generate the graphics. Must be a whole number of at least 2. The higher this number, the higher the computation time and resolution.}
 
-\item{est_names}{(optional) String vector indicating the names of the estimate(s). Must be equal the number of estimates.}
+\item{est_names}{(optional) String vector indicating the names of the estimate(s). Must be equal to the number of estimates (or length 1 for \code{propdiff}).}
 
 \item{conf_level}{(optional) Numerical vector indicating the confidence level(s). Must be between 0 and 1.}
 
-\item{null_values}{(optional) Numerical vector indicating the null value(s) in the plot on the \emph{untransformed (original)} scale. Null values must be positive for variances and lie between -1 and 1 for differences of proportions. For example: The null values for an odds ratio of 1 is 0 on the log-odds scale. If x limits are specified with \code{xlim}, all null values outside of the specified x limits are ignored for plotting and a message is printed.}
+\item{null_values}{(optional) Numerical vector indicating the null value(s) in the plot on the \emph{untransformed (original)} scale. Null values must be positive for variances, lie strictly between 0 and 1 for single proportions, and lie between -1 and 1 for correlations and differences of proportions. For example: The null value for an odds ratio of 1 is 0 on the log-odds scale. If x limits are specified with \code{xlim}, all null values outside of the specified x limits are ignored for plotting and a message is printed.}
 
-\item{trans}{(optional) String indicating the transformation function that will be applied to the estimates and confidence curves. For example: \code{"exp"} for an exponential transformation of the log-odds in logistic regression. Can be a custom function, given either as a function or as the name of a function (as a string). A custom function must be vectorized and receives the values to be transformed as its first argument.}
+\item{trans}{(optional) Transformation function applied to the parameter values, confidence limits, counternulls and point estimates. Can be a function or the name of a function (as a string), e.g. \code{"exp"} for an exponential transformation of log-odds in logistic regression. A custom function must be vectorized and receives the values to be transformed as its first argument. Ignored (reset to \code{"identity"}) for correlations, variances, proportions and differences of proportions. Note that \code{trans} is applied pointwise (the confidence density \code{conf_dens} is not Jacobian-adjusted, and for nonlinear transformations \code{est_mean} and \code{est_mode} are transformed pointwise from the untransformed scale).}
 
 \item{alternative}{String indicating if the confidence level(s) are two-sided or one-sided. Must be one of the following: \code{two_sided}, \code{one_sided}.}
 
@@ -77,7 +77,7 @@ conf_dist(
 
 \item{plot_legend}{Logical. Indicating if a legend should be plotted if multiple curves are plotted together with different colors (i.e. \code{together = TRUE} and \code{same_color = FALSE}).}
 
-\item{same_color}{Logical. Indicating if curves should be distinguished using colors if they are plotted together (i.e. \code{together = TRUE}). Setting this to FALSE also disables the default behavior that the two halves of the curves are plotted in different colors for a one-sided alternative.}
+\item{same_color}{Logical. Indicating if curves should be drawn in the same color instead of being distinguished by color when plotted together (i.e. \code{together = TRUE}). Setting this to \code{TRUE} also disables the default behavior that the two halves of a curve are plotted in different colors for a one-sided alternative.}
 
 \item{col}{String indicating the colour of the curves. Only relevant for single curves, multiple curves not plotted together (i.e. \code{together = FALSE}) and multiple curves plotted together but with the option \code{same_color} set to \code{TRUE}.}
 
@@ -104,11 +104,11 @@ conf_dist(
 \value{
 \code{conf_dist} invisibly returns a list with the following elements:
 \itemize{
-\item \code{res_frame}: A data frame with the parameter values (e.g. mean differences, odds ratios etc.), \emph{p}-values (one- and two-sided), s-values, confidence distributions and densities, variable names and type of hypothesis. If \code{plot_counternull = TRUE}, it also contains the counternulls to plot.
+\item \code{res_frame}: A data frame with the parameter values (e.g. mean differences, odds ratios etc.), \emph{p}-values (one- and two-sided), s-values, confidence distributions and densities, variable names and type of hypothesis. If \code{plot_counternull = TRUE}, \code{null_values} is specified and \code{plot_type} is \code{"p_val"} or \code{"s_val"}, it also contains the counternulls to plot.
 \item \code{conf_frame}: A data frame with the specified confidence level(s), the corresponding lower and upper limits and the variable names. \code{NULL} if \code{conf_level} was not specified.
 \item \code{counternull_frame}: A data frame with the null values and their counternulls. \code{NULL} if \code{null_values} were not specified.
 \item \code{point_est}: A data frame with the mean, median and mode of the confidence densities.
-\item \code{aucc_frame}: A data frame with the AUCC (area under the confidence curve, see Berrar 2017), calculated by trapezoidal integration on the untransformed scale, and the proportion of the AUCC that lies above the null value(s), if they were specified.
+\item \code{aucc_frame}: A data frame with the AUCC (area under the confidence curve, see Berrar 2017), calculated by trapezoidal integration on the untransformed scale (\code{NA} when the AUCC does not exist, i.e. \code{df <= 1} for \emph{t}-based types or \code{n <= 3} for variances), and, when \code{null_values} is specified, the proportion of the AUCC that lies above each null value (\code{p_above_null}).
 \item \code{plot}: A ggplot2 object. Only if \code{plot = TRUE} was specified.
 }
 }
@@ -116,7 +116,7 @@ conf_dist(
 The function \code{conf_dist} generates confidence distributions (cdf), confidence densities (pdf), Shannon surprisal (s-value) functions and \emph{p}-value functions for several commonly used estimates. In addition, counternulls (see Rosenthal et al. 1994), point estimates and the area under the confidence curve (AUCC) are calculated.
 }
 \details{
-\emph{P}-value functions and confidence intervals are calculated based on the \emph{t}-distribution for \emph{t}-tests, linear regression coefficients, and gamma regression models (GLM). The normal distribution is used for logistic regression, poisson regression and cox regression models. For Pearson's correlation coefficient, the exact confidence distribution is used (see Taraldsen 2023). For Spearman's and Kendall's correlation coefficients, Fisher's transform is used using the corresponding variances (see Bonett et al. 2000). \emph{P}-value functions and confidence intervals for variances are constructed using the Chi2 distribution. Finally, Wilson's score intervals are used for one proportion. For differences of proportions, the Wilson score interval with continuity correction is used (Newcombe 1998).
+\emph{P}-value functions and confidence intervals are calculated based on the \emph{t}-distribution for \emph{t}-tests, linear regression coefficients, and gamma regression models (GLM). The normal distribution is used for logistic regression, Poisson regression and Cox regression models. For Pearson's correlation coefficient, the exact confidence distribution is used (see Taraldsen 2023). For Spearman's and Kendall's correlation coefficients, Fisher's transform is used using the corresponding variances (see Bonett et al. 2000). \emph{P}-value functions and confidence intervals for variances are constructed using the chi-squared distribution. Finally, Wilson's score intervals are used for one proportion. For differences of proportions, the Wilson score interval with continuity correction is used (Newcombe 1998).
 }
 \examples{
 
@@ -260,7 +260,7 @@ p2hat <- (x2 + 1)/(n2 + 2)
 # The original estimator
 est0 <- (x1/n1) - (x2/n2)
 
-# The unmodified estimator and its standard error using the correction
+# The modified estimator and its standard error using the correction
 
 est <- p1hat - p2hat
 se <- sqrt(((p1hat*(1 - p1hat))/(n1 + 2)) + ((p2hat*(1 - p2hat))/(n2 + 2)))
@@ -336,7 +336,7 @@ Berrar D. Confidence curves: an alternative to null hypothesis significance test
 
 Bonett DG, Wright TA. Sample size requirements for estimating Pearson, Kendall and Spearman correlations. \emph{Psychometrika.} 2000;65(1):23-28.
 
-Cole SR, Edwards JK, Greenland S. Surprise! \emph{Am J Epidemiol.} 2021:190(2):191-193.
+Cole SR, Edwards JK, Greenland S. Surprise! \emph{Am J Epidemiol.} 2021;190(2):191-193.
 
 Infanger D, Schmidt-Trucksäss A. \emph{P} value functions: An underused method to present research results and to promote quantitative reasoning. \emph{Stat Med.} 2019;38:4189-4197.
 

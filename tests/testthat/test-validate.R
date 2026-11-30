@@ -316,3 +316,19 @@ test_that("no confidence frame is returned if all levels were dropped", {
   expect_message(res <- cd_z(conf_level = c(0, -0.1)), "too low")
   expect_null(res$conf_frame)
 })
+
+test_that("additional validation edge cases are caught", {
+  expect_error(cd_z(n_values = 10.5), "whole number")
+  expect_error(
+    cd_z(cut_logyaxis = 1e-12, log_yaxis = TRUE, plot_p_limit = 0.001),
+    "too small"
+  )
+  expect_error(
+    cd(estimate = c(0.3, 0.4), n = NULL, type = "propdiff"),
+    "exactly two"
+  )
+  expect_error(
+    cd(estimate = c(0.3, 0.4), n = c(10, 10), type = "propdiff", est_names = character(0)),
+    "only one estimate name"
+  )
+})

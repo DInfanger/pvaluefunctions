@@ -9,6 +9,7 @@ cdist_var <- function(
   alternative = NULL
 ) {
   eps <- 1e-10
+  grid <- prob_grid(n_values, eps = eps)
 
   df <- (n - 1)
 
@@ -19,25 +20,33 @@ cdist_var <- function(
   counternull_list <- list()
 
   for (i in seq_along(estimate)) {
-    limits <- c(
-      estimate[i] * df[i] / qchisq(eps, df = df[i], lower.tail = FALSE),
-      estimate[i] * df[i] / qchisq(1 - eps, df = df[i], lower.tail = FALSE)
+    # Map the logit-uniform probability grid through the chi-squared quantile
+    # function using each half's exact tail probability so right-skewed
+    # variance distributions (small n) retain dense bulk coverage.
+    chisq_grid <- ifelse(
+      grid$is_lower,
+      qchisq(grid$p_tail, df = df[i], lower.tail = FALSE),
+      qchisq(grid$p_tail, df = df[i], lower.tail = TRUE)
     )
 
     x_calc <- c(
       estimate[i],
       null_values,
-      seq(limits[1], limits[2], length.out = n_values)
+      estimate[i] * df[i] / chisq_grid
     )
 
     chisq_calc <- df[i] * estimate[i] / x_calc
 
+    # Compute lower and upper tails directly to avoid cancellation near 0 and 1
+    cdf_lower <- pchisq(chisq_calc, df = df[i], lower.tail = FALSE)
+    cdf_upper <- pchisq(chisq_calc, df = df[i], lower.tail = TRUE)
+
     res_list[[length(res_list) + 1]] <- cdist_res_matrix(
       x = x_calc,
-      cdf = 1 - pchisq(chisq_calc, df = df[i]),
-      dens = -dchisq(chisq_calc, df = df[i]) *
-        (-((df[i] * estimate[i]) / x_calc^2)),
-      i = i
+      cdf = cdf_lower,
+      dens = dchisq(chisq_calc, df = df[i]) * ((df[i] * estimate[i]) / x_calc^2),
+      i = i,
+      p_one = pmin(cdf_lower, cdf_upper)
     )
 
     # Confidence intervals
@@ -53,18 +62,33 @@ cdist_var <- function(
       )
     }
 
-    # Counternulls
+    # Counternulls: equate the smaller tail on the log scale so extreme null
+    # values never underflow to 0 or overflow to Inf.
 
     if (!is.null(null_values)) {
-      counter_tmp <- 1 -
-        (1 - pchisq(df[i] * estimate[i] / null_values, df = df[i]))
+      chisq_null <- df[i] * estimate[i] / null_values
+      is_lower_null <- pchisq(chisq_null, df = df[i], lower.tail = FALSE) <= 0.5
+
+      chisq_cn <- ifelse(
+        is_lower_null,
+        qchisq(
+          pchisq(chisq_null, df = df[i], lower.tail = FALSE, log.p = TRUE),
+          df = df[i],
+          lower.tail = TRUE,
+          log.p = TRUE
+        ),
+        qchisq(
+          pchisq(chisq_null, df = df[i], lower.tail = TRUE, log.p = TRUE),
+          df = df[i],
+          lower.tail = FALSE,
+          log.p = TRUE
+        )
+      )
 
       counternull_list[[length(counternull_list) + 1]] <-
         cdist_counternull_matrix(
           null_values = null_values,
-          counternull = estimate[i] *
-            df[i] /
-            qchisq(counter_tmp, df = df[i], lower.tail = FALSE),
+          counternull = estimate[i] * df[i] / chisq_cn,
           i = i
         )
     }
@@ -89,9 +113,7 @@ cdist_var <- function(
     estimate * df / (df - 2),
     NA_real_
   )
-  point_est_frame$est_median <- estimate *
-    df /
-    (2 * stats::qgamma(0.5, df / 2, lower.tail = FALSE))
+  point_est_frame$est_median <- estimate * df / qchisq(0.5, df = df)
   point_est_frame$est_mode <- exp((log(estimate) + log(df)) - (log(2 + df)))
 
   c(frames, list(point_est = point_est_frame))

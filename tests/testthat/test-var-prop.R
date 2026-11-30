@@ -65,6 +65,35 @@ test_that("the variance mean is missing for n <= 3", {
   res <- cd(estimate = c(4, 4, 4), n = c(2, 3, 4), type = "var")
 
   expect_equal(res$point_est$est_mean, c(NA, NA, 4 * 3))
+  # AUCC likewise diverges for n <= 3
+  expect_true(is.na(res$aucc_frame$aucc[1]))
+  expect_true(is.na(res$aucc_frame$aucc[2]))
+  expect_true(is.finite(res$aucc_frame$aucc[3]))
+})
+
+test_that("variance counternulls stay finite for extreme null values", {
+  res <- cd(estimate = 4, n = 20, type = "var", null_values = c(0.1, 1000))
+  cn <- res$counternull_frame$counternull
+
+  expect_true(all(is.finite(cn) & cn > 0))
+  # Check tail probability equality on the log scale
+  df <- 19
+  expect_equal(
+    pchisq(df * 4 / 0.1, df, lower.tail = FALSE, log.p = TRUE),
+    pchisq(df * 4 / cn[1], df, lower.tail = TRUE, log.p = TRUE),
+    tolerance = 1e-8
+  )
+  expect_equal(
+    pchisq(df * 4 / 1000, df, lower.tail = TRUE, log.p = TRUE),
+    pchisq(df * 4 / cn[2], df, lower.tail = FALSE, log.p = TRUE),
+    tolerance = 1e-8
+  )
+})
+
+test_that("small-sample variance distributions keep dense grid coverage", {
+  res <- conf_dist(estimate = 4, n = 2, type = "var", n_values = 1000L, plot = FALSE)
+
+  expect_gt(sum(!is.na(res$res_frame$values)), 200L)
 })
 
 #-------------------------------------------------------------------------------
@@ -303,6 +332,8 @@ test_that("proportions of 0 and 1 give valid results", {
 
     wilson <- stats::prop.test(successes, 20, correct = FALSE)$conf.int[1:2]
     expect_equal(c(res$conf_frame$lwr, res$conf_frame$upr), wilson)
+    # Boundary estimates have strictly monotonic p-value curves (no counternull)
+    expect_true(is.na(res$counternull_frame$counternull))
   }
 
   # The distributions for 0 and 1 are mirror images
@@ -334,4 +365,16 @@ test_that("differences of proportions of 0 and 1 give no warnings", {
       )
     )
   }
+
+  # Boundary difference (1 - 0 = 1) has a degenerate upper branch: no counternull
+  res_bnd <- cd(estimate = c(1, 0), n = c(10, 10), type = "propdiff", null_values = 0.5)
+  expect_true(is.na(res_bnd$counternull_frame$counternull))
+
+  # Symmetric difference with null inside continuity-correction gap splits AUCC 50/50
+  res_sym <- cd(estimate = c(0.5, 0.5), n = c(10, 10), type = "propdiff", null_values = 0)
+  expect_equal(res_sym$aucc_frame$p_above_null, 0.5, tolerance = 1e-12)
+
+  # Minimum n_values = 2 still spans full curve
+  res_min <- cd(estimate = c(0.4, 0.3), n = c(60, 60), type = "propdiff", n_values = 2L, null_values = 0)
+  expect_true(is.finite(res_min$counternull_frame$counternull))
 })

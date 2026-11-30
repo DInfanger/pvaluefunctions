@@ -11,7 +11,8 @@ magnify_trans <- function(
   rev = FALSE
 ) {
   sgn <- if (rev) -1 else 1
-  offset <- if (rev) interval_high else 0
+  # Keep the upper branch continuous at interval_high for both orientations
+  offset <- interval_high
 
   # Apply `below` to the elements < interval_low and `above` to the elements
   # > interval_high; all other elements (and NAs) are left unchanged.
@@ -58,14 +59,14 @@ magnify_trans <- function(
 
 # Internal helper: data frame with the positions and labels of the confidence
 # levels that are displayed in the plot.
-make_text_frame <- function(conf_level, alternative, trans) {
+make_text_frame <- function(conf_level, alternative) {
+  # I(0) and I(1) are panel NPC coordinates (left/right edge) that bypass the
+  # x-axis scale transformation, placing labels identically without warnings
+  # on both linear and logarithmic x-axes.
   theor_values <- switch(
     alternative,
-    two_sided = rep(
-      if (trans %in% "exp") 0 else -Inf,
-      each = length(conf_level)
-    ),
-    one_sided = rep(Inf, each = length(conf_level))
+    two_sided = I(rep(0, length(conf_level))),
+    one_sided = I(rep(1, length(conf_level)))
   )
 
   p_value <- switch(
