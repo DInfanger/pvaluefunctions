@@ -7,7 +7,8 @@ cdist_corr <- function(
   n_values = NULL,
   conf_level = NULL,
   null_values = NULL,
-  alternative = NULL
+  alternative = NULL,
+  markers = FALSE
 ) {
   eps <- 1e-10
   grid <- prob_grid(n_values, eps = eps)
@@ -26,35 +27,6 @@ cdist_corr <- function(
     # grid coverage around the estimate.
     x_grid <- tanh(atanh(estimate[i]) + z_grid * stderr[i])
 
-    x_calc <- c(
-      estimate[i],
-      null_values,
-      x_grid
-    )
-    x_calc <- x_calc[abs(x_calc) < 1]
-
-    z_calc <- (1 / stderr[i]) * (atanh(estimate[i]) - atanh(x_calc))
-
-    res_list[[length(res_list) + 1]] <- cdist_res_matrix(
-      x = x_calc,
-      cdf = pnorm(-z_calc),
-      dens = dnorm(z_calc) / (stderr[i] * (1 - x_calc^2)),
-      i = i,
-      p_one = pnorm(-abs(z_calc))
-    )
-
-    # Confidence intervals
-
-    if (!is.null(conf_level)) {
-      quants_tmp <- conf_limit_probs(conf_level, alternative)
-
-      conf_list[[length(conf_list) + 1]] <- cdist_conf_matrix(
-        conf_level = conf_level,
-        limits = tanh(qnorm(quants_tmp) * stderr[i] + atanh(estimate[i])),
-        i = i
-      )
-    }
-
     # Counternulls
 
     if (!is.null(null_values)) {
@@ -64,6 +36,34 @@ cdist_corr <- function(
           counternull = tanh(2 * atanh(estimate[i]) - atanh(null_values)),
           i = i
         )
+    }
+
+    extra <- evaluation_points(null_values, counternull_list, i, markers)
+    extra <- extra[abs(extra) < 1]
+    x_grid <- x_grid[abs(x_grid) < 1]
+    x_calc <- c(estimate[i], x_grid, extra)
+
+    z_calc <- (1 / stderr[i]) * (atanh(estimate[i]) - atanh(x_calc))
+
+    res_list[[length(res_list) + 1]] <- cdist_res_matrix(
+      x = x_calc,
+      cdf = pnorm(-z_calc),
+      dens = dnorm(z_calc) / (stderr[i] * (1 - x_calc^2)),
+      i = i,
+      log_tail = pnorm(-abs(z_calc), log.p = TRUE),
+      n_extra = length(extra)
+    )
+
+    # Confidence intervals
+
+    if (!is.null(conf_level)) {
+      lower <- qnorm(limit_tail(conf_level, alternative))
+
+      conf_list[[length(conf_list) + 1]] <- cdist_conf_matrix(
+        conf_level = conf_level,
+        limits = tanh(c(lower, -lower) * stderr[i] + atanh(estimate[i])),
+        i = i
+      )
     }
   }
 
@@ -110,12 +110,13 @@ cdist_corr_exact <- function(
   n_values = NULL,
   conf_level = NULL,
   null_values = NULL,
-  alternative = NULL
+  alternative = NULL,
+  markers = FALSE
 ) {
   # Define function for the exact density (see Taraldsen 2020)
   # The prefactor is computed on the log scale because gamma() overflows to Inf
   # for n > 172, which would result in NaN
-  conf_dens_corr <- function(rho, r, n) {
+  log_density <- function(rho, r, n) {
     nu <- (n - 1)
 
     log_prefactor <- log(nu) +
@@ -127,15 +128,25 @@ cdist_corr_exact <- function(
       ((nu - 2) / 2) * log1p(-rho^2) +
       ((1 - 2 * nu) / 2) * log1p(-r * rho)
 
-    exp(log_prefactor) *
-      gsl::hyperg_2F1(
-        -1 / 2,
-        3 / 2,
-        nu + (1 / 2),
-        (1 + r * rho) / 2,
-        strict = FALSE
-      )
+    log_prefactor + log_hypergeom(rho, r, n)
   }
+
+  # Separate the smooth hypergeometric factor from the powers that change
+  # rapidly near the endpoints of the parameter space.
+  log_hypergeom <- function(rho, r, n) {
+    log(gsl::hyperg_2F1(
+      -1 / 2,
+      3 / 2,
+      n - 0.5,
+      (1 + r * rho) / 2,
+      strict = FALSE
+    ))
+  }
+
+  conf_dens_corr <- function(rho, r, n) {
+    exp(log_density(rho, r, n))
+  }
+
   # Tail probabilities P(rho < z) (the cdf) or P(rho > z) by numerical
   # integration of the pdf. The integration error can push the result
   # slightly outside of [0, 1], which gives negative p-values.
@@ -179,13 +190,19 @@ cdist_corr_exact <- function(
     }
 
     spread <- (1 - r^2) / sqrt(n - 3)
-    breaks <- r + c(-10, -3, 0, 3, 10) * spread
+    # Near either boundary, even the tail beyond ten standard deviations
+    # can be concentrated at one end of a very wide interval. Subdivide it
+    # geometrically so the quadrature samples every order of magnitude.
+    extent <- max(abs(c(lower, upper) - r))
+    steps <- max(0, ceiling(log(extent / (10 * spread), base = 4)))
+    offsets <- c(3, 10 * 4^seq.int(0, steps))
+    breaks <- r + c(-rev(offsets), 0, offsets) * spread
     points <- c(lower, breaks[breaks > lower & breaks < upper], upper)
 
     sum(vapply(
       seq_len(length(points) - 1L),
       function(k) {
-        integrate(
+        piece <- integrate(
           f,
           lower = points[k],
           upper = points[k + 1L],
@@ -196,7 +213,12 @@ cdist_corr_exact <- function(
           abs.tol = abs.tol,
           stop.on.error = FALSE,
           ...
-        )$value
+        )
+        # Ignore representational roundoff only on negligible pieces.
+        if (piece$message != "OK" && piece$abs.error > 1e-8) {
+          cli::cli_warn("Pearson integration: {piece$message}")
+        }
+        piece$value
       },
       double(1L)
     ))
@@ -260,10 +282,7 @@ cdist_corr_exact <- function(
   # Function to find confidence intervals based on direct lower/upper tail
   # probabilities so extreme confidence levels avoid 1 - prob cancellation.
   find_ci <- function(conf_level, r, n, alternative) {
-    quants_tmp <- conf_limit_probs(conf_level, alternative)
-    # Lower tail probability equals the upper tail probability for both
-    # two-sided and one-sided limits because both intervals are symmetric in p
-    alpha_tail <- quants_tmp[1]
+    alpha_tail <- limit_tail(conf_level, alternative)
 
     lwr <- uniroot(
       function(z) tail_prob(z, r = r, n = n, upper = FALSE) - alpha_tail,
@@ -282,6 +301,46 @@ cdist_corr_exact <- function(
     c(lwr, upr)
   }
 
+  # In remote tails, integrate relative to the density at the endpoint z.
+  # A local decay length based on the log-density slope concentrates the
+  # quadrature nodes near z. The change of variable t = u / (1 - u) also
+  # covers the entire remaining distance to the support boundary.
+  log_tail_prob <- function(z, r, n, upper) {
+    if (abs(z) == 1) return(if (upper == (z == 1)) -Inf else 0)
+    prob <- tail_prob(z, r, n, upper)
+    if (prob > 1e-250) return(log(prob))
+
+    direction <- if (upper) 1 else -1
+    width <- (1 - z^2) * (1 - r * z) / ((n - 3) * abs(z - r))
+    distance <- 1 - direction * z
+    offset <- log_density(z, r, n)
+    # Work with displacements before adding them to z. Near |z| = 1,
+    # rounding rho first loses digits in 1 - rho^2 and stalls quadrature.
+    base_log <- log_hypergeom(z, r, n)
+    scaled <- function(u) {
+      delta <- direction * width * u / (1 - u)
+      log_ratio <- (n - 3) / 2 *
+        (log1p(-delta / (1 - z)) + log1p(delta / (1 + z))) +
+        (1.5 - n) * log1p(-r * delta / (1 - r * z)) +
+        log_hypergeom(z + delta, r, n) - base_log
+      exp(log_ratio) / (1 - u)^2
+    }
+    mass <- integrate(
+      scaled, 0, distance / (width + distance), rel.tol = 1e-9
+    )$value
+    offset + log(width) + log(mass)
+  }
+
+  # Only remote points require a second, rescaled integration.
+  grid_log_tail <- function(x, p_one, r, n) {
+    small <- which(p_one <= 1e-250)
+    result <- log(p_one)
+    result[small] <- vapply(small, function(k) {
+      log_tail_prob(x[k], r, n, upper = x[k] > r)
+    }, numeric(1))
+    result
+  }
+
   # Function to find counternull values.
   # The counternull is the value for which P(rho > x) = P(rho < null value).
   # Solving on the log-probability scale keeps relative accuracy even when
@@ -294,34 +353,23 @@ cdist_corr_exact <- function(
       return(-1)
     }
 
-    tiny <- .Machine$double.xmin
-    safe_log <- function(p) log(pmax(p, tiny))
+    # The distribution is symmetric when the observed correlation is zero.
+    if (r == 0) return(-null_values)
 
-    lower_tail_null <- tail_prob(null_values, r = r, n = n)
-
-    if (lower_tail_null <= 1 / 2) {
-      if (lower_tail_null <= tiny) {
-        return(1)
-      }
-      log_target <- log(lower_tail_null)
-      zero_fun <- function(x) {
-        safe_log(tail_prob(x, r = r, n = n, upper = TRUE)) - log_target
-      }
-    } else {
-      upper_tail_null <- tail_prob(null_values, r = r, n = n, upper = TRUE)
-      if (upper_tail_null <= tiny) {
-        return(-1)
-      }
-      log_target <- log(upper_tail_null)
-      zero_fun <- function(x) {
-        safe_log(tail_prob(x, r = r, n = n, upper = FALSE)) - log_target
-      }
+    upper <- tail_prob(null_values, r, n) > 0.5
+    target <- log_tail_prob(null_values, r, n, upper)
+    zero_fun <- function(x) {
+      # Only the exact support boundary has log probability -Inf. A finite
+      # bracket keeps uniroot's interpolation well defined at that endpoint.
+      pmax(log_tail_prob(x, r, n, !upper), target - 1000) - target
     }
 
+    # At a counternull very close to one, even a 1e-12 change in the
+    # coefficient can change the tail probability by several orders.
     uniroot(
       zero_fun,
       interval = c(-1, 1),
-      tol = 1e-12,
+      tol = .Machine$double.eps,
       maxiter = 2000
     )$root
   }
@@ -343,12 +391,29 @@ cdist_corr_exact <- function(
     se_approx <- 1 / sqrt(n[i] - 3)
     x_grid <- tanh(atanh(estimate[i]) + z_grid * se_approx)
 
-    x_calc <- c(
-      estimate[i],
-      null_values,
-      x_grid
-    )
-    x_calc <- x_calc[abs(x_calc) < 1]
+    # Counternulls
+
+    if (!is.null(null_values)) {
+      counternulls_tmp <- vapply(
+        null_values,
+        find_counternulls,
+        r = estimate[i],
+        n = n[i],
+        FUN.VALUE = double(1L)
+      )
+
+      counternull_list[[length(counternull_list) + 1]] <-
+        cdist_counternull_matrix(
+          null_values = null_values,
+          counternull = counternulls_tmp,
+          i = i
+        )
+    }
+
+    extra <- evaluation_points(null_values, counternull_list, i, markers)
+    extra <- extra[abs(extra) < 1]
+    x_grid <- x_grid[abs(x_grid) < 1]
+    x_calc <- c(estimate[i], x_grid, extra)
 
     grid_probs <- grid_cdf_and_tail(x_calc, r = estimate[i], n = n[i])
 
@@ -357,7 +422,8 @@ cdist_corr_exact <- function(
       cdf = grid_probs$cdf,
       dens = conf_dens_corr(x_calc, r = estimate[i], n = n[i]),
       i = i,
-      p_one = grid_probs$p_one
+      log_tail = grid_log_tail(x_calc, grid_probs$p_one, estimate[i], n[i]),
+      n_extra = length(extra)
     )
 
     # Confidence intervals
@@ -377,25 +443,6 @@ cdist_corr_exact <- function(
         limits = c(limits_tmp[1, ], limits_tmp[2, ]),
         i = i
       )
-    }
-
-    # Counternulls
-
-    if (!is.null(null_values)) {
-      counternulls_tmp <- vapply(
-        null_values,
-        find_counternulls,
-        r = estimate[i],
-        n = n[i],
-        FUN.VALUE = double(1L)
-      )
-
-      counternull_list[[length(counternull_list) + 1]] <-
-        cdist_counternull_matrix(
-          null_values = null_values,
-          counternull = counternulls_tmp,
-          i = i
-        )
     }
   }
 

@@ -52,7 +52,7 @@ The package depends on the following R packages, which are installed automatical
 
 There is only one function needed to create the plots: `conf_dist()`. The function has the following arguments:
 
-* `estimate`: Numerical vector containing the estimate(s).
+* `estimate`: Numerical vector containing the estimate(s). For `propdiff`, all calculations use the rounded success counts `round(estimate * n)` divided by the corresponding sample sizes.
 * `n`: Numerical vector containing the sample size(s). Required for correlations, variances, proportions and differences between proportions. Must be equal to the number of estimates.
 * `df`: Numerical vector containing the degrees of freedom. Required for statistics based on the *t*-distribution (e.g. linear regression) and *t*-tests. Must be equal to the number of estimates.
 * `stderr`: Numerical vector containing the standard error(s) of the estimate(s). Required for statistics based on the *t*-distribution (e.g. linear regression) and the normal distribution (e.g. logistic regression). Must be equal to the number of estimates.
@@ -63,7 +63,7 @@ There is only one function needed to create the plots: `conf_dist()`. The functi
 * `est_names` (optional): String vector indicating the names of the estimate(s). Must be equal to the number of estimates (or length 1 for `propdiff`).
 * `conf_level` (optional): Numerical vector indicating the confidence level(s). Must be between 0 and 1.
 * `null_values` (optional): Numerical vector indicating the null value(s) in the plot on the *untransformed* scale. For example: If you want to plot odds ratios from logistic regressions, the `null_values` have to be given on the log-odds scale. If x limits are specified with `xlim`, all null values outside of the specified x limits are ignored for plotting and a message is printed.
-* `trans` (optional): Transformation function applied to the parameter values, confidence limits, counternulls and point estimates. Can be a function or the name of a function (as a string), e.g. `"exp"` for an exponential transformation of the log-odds in logistic regression. Ignored for correlations, variances, proportions and differences of proportions.
+* `trans` (optional): Transformation function applied to the parameter values, confidence limits, counternulls and point estimates. Can be a function or the name of a function (as a string), e.g. `"exp"` for an exponential transformation of the log-odds in logistic regression. The function must be monotone and return one finite value per input over the evaluated range. A decreasing transformation reverses the confidence distribution and the one-sided hypotheses. Ignored for correlations, variances, proportions and differences of proportions.
 * `alternative`: String indicating if the confidence level(s) are two-sided or one-sided. Must be one of the following: `two_sided`, `one_sided`.
 * `log_yaxis`: Logical. Indicating if a portion of the y-axis should be displayed on the logarithmic scale.
 * `cut_logyaxis`: Numerical value indicating the threshold below which the y-axis will be displayed logarithmically. Must lie between 0 and 1.
@@ -547,7 +547,7 @@ rm(rse_fun, rse_fun_inv)
 
 
 ### Comparing the precision of multiple estimates using the AUCC (area under the confidence curve)
-The AUCC is a scalar representing the area under the *p*-value function (see Berrar (2017)). Values close to 0 indicate a high precision while larger values indicate poorer precision. Multiple estimates can be compared by their AUCC (in the context of a meta-analysis for example). The AUCC is calculated numerically using trapezoidal integration on the untransformed *p*-value function. The estimate can be quite poor if few x-values are used (i.e. argument `n_values` is low). If there are null values provided, the function will also return the proportion of the AUCC that lies above those nulls.
+The AUCC is a scalar representing the area under the *p*-value function (see Berrar (2017)). Values close to 0 indicate a high precision while larger values indicate poorer precision. Multiple estimates can be compared by their AUCC (in the context of a meta-analysis for example). The AUCC is calculated on the untransformed scale. Normal, Student's *t* and variance curves use full-support integrals. For the other types, trapezoidal integration uses the curve grid. A small `n_values` can reduce accuracy for these types. If there are null values provided, the function will also return the proportion of the AUCC that lies above those nulls.
 
 ```{r aucc_comparison, message = FALSE, warning = FALSE, fig.width = 9, fig.height = 7, out.width = "80%", fig.align='center', dev = "png", dpi = 200}
 

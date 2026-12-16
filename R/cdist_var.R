@@ -6,7 +6,8 @@ cdist_var <- function(
   n_values = NULL,
   conf_level = NULL,
   null_values = NULL,
-  alternative = NULL
+  alternative = NULL,
+  markers = FALSE
 ) {
   eps <- 1e-10
   grid <- prob_grid(n_values, eps = eps)
@@ -28,39 +29,6 @@ cdist_var <- function(
       qchisq(grid$p_tail, df = df[i], lower.tail = FALSE),
       qchisq(grid$p_tail, df = df[i], lower.tail = TRUE)
     )
-
-    x_calc <- c(
-      estimate[i],
-      null_values,
-      estimate[i] * df[i] / chisq_grid
-    )
-
-    chisq_calc <- df[i] * estimate[i] / x_calc
-
-    # Compute lower and upper tails directly to avoid cancellation near 0 and 1
-    cdf_lower <- pchisq(chisq_calc, df = df[i], lower.tail = FALSE)
-    cdf_upper <- pchisq(chisq_calc, df = df[i], lower.tail = TRUE)
-
-    res_list[[length(res_list) + 1]] <- cdist_res_matrix(
-      x = x_calc,
-      cdf = cdf_lower,
-      dens = dchisq(chisq_calc, df = df[i]) * ((df[i] * estimate[i]) / x_calc^2),
-      i = i,
-      p_one = pmin(cdf_lower, cdf_upper)
-    )
-
-    # Confidence intervals
-
-    if (!is.null(conf_level)) {
-      quants_tmp <- conf_limit_probs(conf_level, alternative)
-
-      conf_list[[length(conf_list) + 1]] <- cdist_conf_matrix(
-        conf_level = conf_level,
-        limits = (estimate[i] * df[i]) /
-          qchisq(quants_tmp, df = df[i], lower.tail = FALSE),
-        i = i
-      )
-    }
 
     # Counternulls: equate the smaller tail on the log scale so extreme null
     # values never underflow to 0 or overflow to Inf.
@@ -91,6 +59,40 @@ cdist_var <- function(
           counternull = estimate[i] * df[i] / chisq_cn,
           i = i
         )
+    }
+
+    extra <- evaluation_points(null_values, counternull_list, i, markers)
+    x_calc <- c(estimate[i], estimate[i] * df[i] / chisq_grid, extra)
+
+    chisq_calc <- df[i] * estimate[i] / x_calc
+
+    # Compute lower and upper tails directly to avoid cancellation near 0 and 1
+    cdf_lower <- pchisq(chisq_calc, df = df[i], lower.tail = FALSE)
+    log_tail <- pmin(
+      pchisq(chisq_calc, df = df[i], log.p = TRUE),
+      pchisq(chisq_calc, df = df[i], lower.tail = FALSE, log.p = TRUE)
+    )
+
+    res_list[[length(res_list) + 1]] <- cdist_res_matrix(
+      x = x_calc,
+      cdf = cdf_lower,
+      dens = dchisq(chisq_calc, df = df[i]) * ((df[i] * estimate[i]) / x_calc^2),
+      i = i,
+      log_tail = log_tail,
+      n_extra = length(extra)
+    )
+
+    # Confidence intervals
+
+    if (!is.null(conf_level)) {
+      tail <- limit_tail(conf_level, alternative)
+
+      conf_list[[length(conf_list) + 1]] <- cdist_conf_matrix(
+        conf_level = conf_level,
+        limits = (estimate[i] * df[i]) /
+          c(qchisq(tail, df[i], lower.tail = FALSE), qchisq(tail, df[i])),
+        i = i
+      )
     }
   }
 

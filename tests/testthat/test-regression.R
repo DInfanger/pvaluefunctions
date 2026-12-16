@@ -13,6 +13,40 @@ mask_extreme_s_val <- function(frame) {
   frame
 }
 
+# Compare the original proportion grid and the exact marker separately.
+check_proportion_curve <- function(name, actual, expected) {
+  if (name == "prop") {
+    # The old plot snapped its marker to a neighbouring grid point. Check
+    # its height and the new exact coordinate, then compare the common grid.
+    marker <- !is.na(actual$res_frame$counternull)
+    expect_equal(
+      actual$res_frame$values[marker], actual$counternull_frame$counternull
+    )
+    expect_equal(
+      actual$res_frame$counternull[marker],
+      expected$counternull[!is.na(expected$counternull)]
+    )
+    actual$res_frame <- actual$res_frame[!marker, ]
+    expected$counternull <- NA_real_
+    rownames(actual$res_frame) <- NULL
+    rownames(expected) <- NULL
+  }
+
+  # Version 1.6.3 masked p_one whenever p_one < p_cutoff (twice as early).
+  masked <- is.na(expected$p_two)
+  expected$p_one[masked] <- NA
+  expected$s_val[masked] <- NA
+  extra <- !masked & is.na(expected$p_one)
+  expected$p_one[extra] <- actual$res_frame$p_one[extra]
+
+  expect_equal(
+    mask_extreme_s_val(actual$res_frame),
+    mask_extreme_s_val(expected),
+    tolerance = 1e-6,
+    label = paste(name, "res_frame")
+  )
+}
+
 check_configuration <- function(name) {
   args <- configs[[name]]
   args$plot <- FALSE
@@ -55,6 +89,8 @@ check_configuration <- function(name) {
   # Decreasing transformations (rse_fun in coxreg_custom) previously left
   # lwr > upr in conf_frame; version 1.8.0 orders them so lwr <= upr.
   if (name == "coxreg_custom") {
+    # A decreasing transformation also reverses the CDF on the displayed scale.
+    ref$res_frame$conf_dist <- 1 - ref$res_frame$conf_dist
     ref_lwr <- ref$conf_frame$lwr
     ref_upr <- ref$conf_frame$upr
     ref$conf_frame$lwr <- pmin(ref_lwr, ref_upr)
@@ -117,20 +153,7 @@ check_configuration <- function(name) {
   } else {
     # prop and propdiff keep the same grid, except p_one and s_val are now
     # masked consistently with p_two < p_cutoff
-    ref_res <- ref$res_frame
-    masked <- is.na(ref_res$p_two)
-    ref_res$p_one[masked] <- NA
-    ref_res$s_val[masked] <- NA
-    # Version 1.6.3 masked p_one whenever p_one < p_cutoff (twice as early)
-    p_one_extra <- !masked & is.na(ref_res$p_one)
-    ref_res$p_one[p_one_extra] <- res$res_frame$p_one[p_one_extra]
-
-    expect_equal(
-      mask_extreme_s_val(res$res_frame),
-      mask_extreme_s_val(ref_res),
-      tolerance = 1e-6,
-      label = paste(name, "res_frame")
-    )
+    check_proportion_curve(name, res, ref$res_frame)
   }
 
   expect_equal(

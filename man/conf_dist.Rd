@@ -39,7 +39,7 @@ conf_dist(
 )
 }
 \arguments{
-\item{estimate}{Numerical vector containing the estimate(s).}
+\item{estimate}{Numerical vector containing the estimate(s). For \code{propdiff}, all calculations use the rounded success counts \code{round(estimate * n)} divided by the corresponding sample sizes.}
 
 \item{n}{Numerical vector containing the sample size(s). Required for correlations, variances, proportions and differences between proportions. Must be equal to the number of estimates. Must be whole numbers for proportions and differences between proportions.}
 
@@ -57,11 +57,11 @@ conf_dist(
 
 \item{est_names}{(optional) String vector indicating the names of the estimate(s). Must be equal to the number of estimates (or length 1 for \code{propdiff}).}
 
-\item{conf_level}{(optional) Numerical vector indicating the confidence level(s). Must be between 0 and 1.}
+\item{conf_level}{(optional) Numerical vector indicating the confidence level(s). Must be between 0 and 1. On CDF plots, horizontal lines show the probabilities at the lower and upper limits.}
 
 \item{null_values}{(optional) Numerical vector indicating the null value(s) in the plot on the \emph{untransformed (original)} scale. Null values must be positive for variances, lie strictly between 0 and 1 for single proportions, and lie between -1 and 1 for correlations and differences of proportions. For example: The null value for an odds ratio of 1 is 0 on the log-odds scale. If x limits are specified with \code{xlim}, all null values outside of the specified x limits are ignored for plotting and a message is printed.}
 
-\item{trans}{(optional) Transformation function applied to the parameter values, confidence limits, counternulls and point estimates. Can be a function or the name of a function (as a string), e.g. \code{"exp"} for an exponential transformation of log-odds in logistic regression. A custom function must be vectorized and receives the values to be transformed as its first argument. Ignored (reset to \code{"identity"}) for correlations, variances, proportions and differences of proportions. Note that \code{trans} is applied pointwise (the confidence density \code{conf_dens} is not Jacobian-adjusted, and for nonlinear transformations \code{est_mean} and \code{est_mode} are transformed pointwise from the untransformed scale).}
+\item{trans}{(optional) Transformation function applied to the parameter values, confidence limits, counternulls and point estimates. Can be a function or the name of a function (as a string), e.g. \code{"exp"} for an exponential transformation of log-odds in logistic regression. A custom function must be vectorized and receives the values to be transformed as its first argument. The function must be monotone and return one finite value per input over the evaluated range. A decreasing transformation reverses the confidence distribution and the one-sided hypotheses. Ignored (reset to \code{"identity"}) for correlations, variances, proportions and differences of proportions. Note that \code{trans} is applied pointwise (the confidence density \code{conf_dens} is not Jacobian-adjusted, and for nonlinear transformations \code{est_mean} and \code{est_mode} are transformed pointwise from the untransformed scale).}
 
 \item{alternative}{String indicating if the confidence level(s) are two-sided or one-sided. Must be one of the following: \code{two_sided}, \code{one_sided}.}
 
@@ -108,7 +108,7 @@ conf_dist(
 \item \code{conf_frame}: A data frame with the specified confidence level(s), the corresponding lower and upper limits and the variable names. \code{NULL} if \code{conf_level} was not specified.
 \item \code{counternull_frame}: A data frame with the null values and their counternulls. \code{NULL} if \code{null_values} were not specified.
 \item \code{point_est}: A data frame with the mean, median and mode of the confidence densities.
-\item \code{aucc_frame}: A data frame with the AUCC (area under the confidence curve, see Berrar 2017), calculated by trapezoidal integration on the untransformed scale (\code{NA} when the AUCC does not exist, i.e. \code{df <= 1} for \emph{t}-based types or \code{n <= 3} for variances), and, when \code{null_values} is specified, the proportion of the AUCC that lies above each null value (\code{p_above_null}).
+\item \code{aucc_frame}: A data frame with the AUCC (area under the confidence curve, see Berrar 2017), calculated on the untransformed scale using full-support integrals for normal, Student's t and variance curves, and trapezoidal integration for the remaining types (\code{NA} when the AUCC does not exist, i.e. \code{df <= 1} for \emph{t}-based types or \code{n <= 3} for variances), and, when \code{null_values} is specified, the proportion of the AUCC that lies above each null value (\code{p_above_null}).
 \item \code{plot}: A ggplot2 object. Only if \code{plot = TRUE} was specified.
 }
 }

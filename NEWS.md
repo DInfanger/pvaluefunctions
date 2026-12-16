@@ -1,5 +1,21 @@
 ## NEWS and changes for the pvaluefunctions package
 
+Development version
+-------------
+
+  * Differences of proportions now use rounded success counts throughout.
+    Reversing the groups preserves AUCC even when a branch collapses at a boundary.
+    Wilson limits for single proportions stay inside the unit interval.
+  * Normal, Student's t and variance curves now integrate over their full support.
+    Undefined areas return `NA` even for very small degrees of freedom.
+    Additional nulls and markers no longer extend the numerical integration grid.
+  * Extreme Pearson counternulls use rescaled tail integrals. Surprisal uses log
+    probabilities and interval calculations retain small tail probabilities.
+  * Decreasing transformations reverse CDFs and one-sided hypotheses. Invalid
+    transformations and detectable changes of direction now produce an error.
+  * CDF guides mark the probabilities at both limits. Plots use exact counternull
+    coordinates, respect explicit x limits and support more than nine colours.
+
 1.8.0
 -------------
 

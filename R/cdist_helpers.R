@@ -27,7 +27,9 @@ assemble_cdist_frames <- function(
     "conf_dens",
     "p_two",
     "p_one",
-    "variable"
+    "variable",
+    "s_val",
+    "on_grid"
   )
 
   if (!is.null(conf_level)) {
@@ -59,14 +61,26 @@ point_est_mode <- function(res_frame, i) {
   values[which.max(conf_dens)]
 }
 
-# Internal helper: probabilities of the lower and upper confidence limits, i.e.
-# first all lower and then all upper probabilities.
+# Each limit uses the same small tail. Never form the larger probability
+# before calling a quantile function, since it can round to exactly one.
+limit_tail <- function(conf_level, alternative) {
+  if (alternative == "two_sided") (1 - conf_level) / 2 else 1 - conf_level
+}
+
+# Return lower then upper probabilities for CDF guide lines.
 conf_limit_probs <- function(conf_level, alternative) {
-  switch(
-    alternative,
-    two_sided = c(1 - (conf_level + 1) / 2, (conf_level + 1) / 2),
-    one_sided = c((1 - conf_level), conf_level)
-  )
+  tail <- limit_tail(conf_level, alternative)
+  c(tail, 1 - tail)
+}
+
+# Requested nulls and optional exact marker coordinates are evaluated after
+# the integration grid. They must never stretch a trapezoid into a remote tail.
+evaluation_points <- function(null_values, counternull_list, i, markers) {
+  if (!markers || is.null(null_values)) {
+    return(as.numeric(null_values))
+  }
+  cn <- counternull_list[[i]][, 2]
+  c(null_values, setdiff(cn[is.finite(cn)], null_values))
 }
 
 # Internal helper: the two-sided confidence level whose limits are the limits
@@ -98,29 +112,15 @@ prob_grid <- function(n_values, eps = 1e-10) {
   )
 }
 
-# Internal helper: result matrix for estimate i with the columns values,
-# confidence distribution, confidence density, two-sided p-value, one-sided
-# p-value and the index of the estimate. When `p_one` (the smaller tail
-# probability) is supplied directly, extreme tails avoid cancellation from
-# `1 - cdf` or `1 - 2 * abs(cdf - 0.5)`.
-cdist_res_matrix <- function(x, cdf, dens, i, p_one = NULL) {
-  cdf <- pmin(pmax(cdf, 0), 1)
-  if (is.null(p_one)) {
-    p_one <- pmin(cdf, 1 - cdf)
-  }
-  p_one <- pmin(pmax(p_one, 0), 0.5)
-  p_two <- pmin(2 * p_one, 1)
-
-  matrix(
-    c(
-      x,
-      cdf,
-      dens,
-      p_two,
-      p_one,
-      rep(i, length(x))
-    ),
-    ncol = 6
+# Build one curve. Keep the log of the smaller tail for surprisal even
+# where the ordinary probability underflows. Extra evaluation points follow
+# the integration grid and are marked for exclusion from numerical AUCC.
+cdist_res_matrix <- function(x, cdf, dens, i, log_tail, n_extra) {
+  log_tail <- pmin(log_tail, log(0.5))
+  p_one <- exp(log_tail)
+  cbind(
+    x, pmin(pmax(cdf, 0), 1), dens, 2 * p_one, p_one, i,
+    -(log_tail + log(2)) / log(2), seq_along(x) <= length(x) - n_extra
   )
 }
 

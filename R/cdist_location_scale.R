@@ -11,7 +11,7 @@ location_scale_funs <- function(df, i) {
   } else {
     list(
       q = function(x) qt(x, df = df[i]),
-      p = function(x) pt(x, df = df[i]),
+      p = function(x, ...) pt(x, df = df[i], ...),
       d = function(x) dt(x, df = df[i])
     )
   }
@@ -20,11 +20,12 @@ location_scale_funs <- function(df, i) {
 cdist_location_scale <- function(
   estimate,
   stderr,
-  df,
+  df = NULL,
   n_values,
   conf_level,
   null_values,
-  alternative
+  alternative,
+  markers = FALSE
 ) {
   eps <- 1e-10
   grid <- prob_grid(n_values, eps = eps)
@@ -42,34 +43,6 @@ cdist_location_scale <- function(
     q_tail <- funs$q(grid$p_tail)
     z_grid <- ifelse(grid$is_lower, q_tail, -q_tail)
 
-    x_calc <- c(
-      estimate[i],
-      null_values,
-      z_grid * stderr[i] + estimate[i]
-    )
-
-    z_calc <- (x_calc - estimate[i]) / stderr[i]
-
-    res_list[[length(res_list) + 1]] <- cdist_res_matrix(
-      x = x_calc,
-      cdf = funs$p(z_calc),
-      dens = funs$d(z_calc) * (1 / stderr[i]),
-      i = i,
-      p_one = funs$p(-abs(z_calc))
-    )
-
-    # Confidence intervals
-
-    if (!is.null(conf_level)) {
-      quants_tmp <- conf_limit_probs(conf_level, alternative)
-
-      conf_list[[length(conf_list) + 1]] <- cdist_conf_matrix(
-        conf_level = conf_level,
-        limits = funs$q(quants_tmp) * stderr[i] + estimate[i],
-        i = i
-      )
-    }
-
     # Counternulls
 
     if (!is.null(null_values)) {
@@ -79,6 +52,32 @@ cdist_location_scale <- function(
           counternull = 2 * estimate[i] - null_values,
           i = i
         )
+    }
+
+    extra <- evaluation_points(null_values, counternull_list, i, markers)
+    x_calc <- c(estimate[i], z_grid * stderr[i] + estimate[i], extra)
+
+    z_calc <- (x_calc - estimate[i]) / stderr[i]
+
+    res_list[[length(res_list) + 1]] <- cdist_res_matrix(
+      x = x_calc,
+      cdf = funs$p(z_calc),
+      dens = funs$d(z_calc) * (1 / stderr[i]),
+      i = i,
+      log_tail = funs$p(-abs(z_calc), log.p = TRUE),
+      n_extra = length(extra)
+    )
+
+    # Confidence intervals
+
+    if (!is.null(conf_level)) {
+      lower <- funs$q(limit_tail(conf_level, alternative))
+
+      conf_list[[length(conf_list) + 1]] <- cdist_conf_matrix(
+        conf_level = conf_level,
+        limits = c(lower, -lower) * stderr[i] + estimate[i],
+        i = i
+      )
     }
   }
 

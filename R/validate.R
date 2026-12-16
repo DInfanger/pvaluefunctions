@@ -5,22 +5,11 @@
 # confidence levels that are too low, sorting `xlim`, ...) is done in
 # conf_dist() after the validation.
 
-valid_types <- c(
-  "ttest",
-  "linreg",
-  "gammareg",
-  "general_t",
-  "logreg",
-  "poisreg",
-  "coxreg",
-  "general_z",
-  "pearson",
-  "spearman",
-  "kendall",
-  "var",
-  "prop",
-  "propdiff"
-)
+t_types <- c("ttest", "linreg", "gammareg", "general_t")
+z_types <- c("logreg", "poisreg", "coxreg", "general_z")
+
+corr_types <- c("pearson", "spearman", "kendall")
+valid_types <- c(t_types, z_types, corr_types, "var", "prop", "propdiff")
 
 # Scalar TRUE or FALSE
 check_flag <- function(
@@ -54,8 +43,7 @@ check_number <- function(
   ok <- is.numeric(x) && length(x) == 1L && is.finite(x)
 
   if (ok) {
-    ok <- (if (lower_open) x > lower else x >= lower) &&
-      (if (upper_open) x < upper else x <= upper)
+    ok <- inside_bounds(x, lower, upper, lower_open, upper_open)
   }
 
   if (!ok) {
@@ -144,6 +132,13 @@ check_count <- function(
   invisible(x)
 }
 
+# Evaluate the endpoints only after confirming that x is a finite scalar.
+inside_bounds <- function(x, lower, upper, lower_open, upper_open) {
+  above <- if (lower_open) x > lower else x >= lower
+  below <- if (upper_open) x < upper else x <= upper
+  above && below
+}
+
 validate_args <- function(
   estimate,
   n,
@@ -172,10 +167,36 @@ validate_args <- function(
   plot,
   call = rlang::caller_env()
 ) {
-  #-----------------------------------------------------------------------------
-  # Estimate and type
-  #-----------------------------------------------------------------------------
+  check_estimate(estimate, type, call)
+  type <- tolower(type)
+  check_flag(log_yaxis, call = call)
+  check_flag(together, call = call)
+  check_flag(plot_legend, call = call)
+  check_flag(same_color, call = call)
+  check_flag(plot_counternull, call = call)
+  check_flag(inverted, call = call)
+  check_flag(plot, call = call)
 
+  check_grid(n_values, plot_p_limit, cut_logyaxis, log_yaxis, alternative, call)
+  check_levels(conf_level, null_values, call)
+  check_axes(xlab, xlim, call)
+  check_required(type, n, df, stderr, tstat, call)
+  check_inputs(type, n, df, stderr, tstat, call)
+  check_lengths(type, estimate, n, df, stderr, tstat, call)
+  check_layout(type, estimate, est_names, together, nrow, ncol, call)
+  check_nulls(type, null_values, call)
+
+  if (type == "ttest") check_tstat(estimate, tstat, call)
+  if (type == "var") check_variance(estimate, n, call)
+  if (type %in% c("prop", "propdiff")) {
+    check_proportions(type, estimate, n, plot_type, call)
+  }
+  if (type %in% corr_types) check_correlation(type, estimate, n, call)
+  invisible(NULL)
+}
+
+# Keep the original call in errors from each validation step.
+check_estimate <- function(estimate, type, call) {
   if (is.null(estimate)) {
     cli::cli_abort("Please provide an estimate.", call = call)
   }
@@ -197,23 +218,13 @@ validate_args <- function(
       call = call
     )
   }
-
-  type <- tolower(type)
-
   check_numeric(estimate, call = call)
+}
 
-  #-----------------------------------------------------------------------------
-  # Options that are not specific to a type
-  #-----------------------------------------------------------------------------
-
-  check_flag(log_yaxis, call = call)
-  check_flag(together, call = call)
-  check_flag(plot_legend, call = call)
-  check_flag(same_color, call = call)
-  check_flag(plot_counternull, call = call)
-  check_flag(inverted, call = call)
-  check_flag(plot, call = call)
-
+# Grid resolution and the mixed logarithmic scale share the same cutoffs.
+check_grid <- function(
+  n_values, plot_p_limit, cut_logyaxis, log_yaxis, alternative, call
+) {
   check_number(n_values, lower = 2, call = call)
   if (n_values != round(n_values)) {
     cli::cli_abort(
@@ -235,9 +246,6 @@ validate_args <- function(
     lower_open = TRUE,
     call = call
   )
-  check_count(nrow, call = call)
-  check_count(ncol, call = call)
-
   plot_p_limit <- round(plot_p_limit, 10)
   cut_logyaxis <- round(cut_logyaxis, 10)
 
@@ -258,7 +266,9 @@ validate_args <- function(
       call = call
     )
   }
+}
 
+check_levels <- function(conf_level, null_values, call) {
   if (length(conf_level) > 0L) {
     check_numeric(conf_level, call = call)
 
@@ -275,7 +285,9 @@ validate_args <- function(
   if (!is.null(null_values)) {
     check_numeric(null_values, call = call)
   }
+}
 
+check_axes <- function(xlab, xlim, call) {
   if (!is.null(xlab) && (length(xlab) != 1L)) {
     cli::cli_abort("Length of x-axis label must be 1.", call = call)
   }
@@ -292,11 +304,10 @@ validate_args <- function(
       )
     }
   }
+}
 
-  #-----------------------------------------------------------------------------
-  # Required arguments by type
-  #-----------------------------------------------------------------------------
-
+# Report missing arguments before checking their numeric types and lengths.
+check_required <- function(type, n, df, stderr, tstat, call) {
   if (type %in% "ttest" && (is.null(tstat) || is.null(df))) {
     cli::cli_abort(
       "Please provide the t-statistic and the degrees of freedom of the t-test.",
@@ -315,16 +326,14 @@ validate_args <- function(
     )
   }
 
-  if (
-    type %in% c("logreg", "poisreg", "coxreg", "general_z") && is.null(stderr)
-  ) {
+  if (type %in% z_types && is.null(stderr)) {
     cli::cli_abort(
       "Please provide the standard error of the estimates.",
       call = call
     )
   }
 
-  if (type %in% c("pearson", "spearman", "kendall", "prop") && is.null(n)) {
+  if (type %in% c(corr_types, "prop") && is.null(n)) {
     cli::cli_abort(
       "Please provide the sample size for correlations and proportions.",
       call = call
@@ -344,44 +353,23 @@ validate_args <- function(
       call = call
     )
   }
+}
 
-  #-----------------------------------------------------------------------------
-  # Types of the arguments by type
-  #-----------------------------------------------------------------------------
-
-  if (type %in% c("ttest", "linreg", "gammareg", "general_t")) {
+check_inputs <- function(type, n, df, stderr, tstat, call) {
+  if (type %in% t_types) {
     check_numeric(df, finite = FALSE, lower = 0, call = call)
   }
-
-  if (type %in% "ttest") {
+  if (type == "ttest") {
     check_numeric(tstat, call = call)
-  }
-
-  if (
-    type %in%
-      c(
-        "linreg",
-        "gammareg",
-        "general_t",
-        "logreg",
-        "poisreg",
-        "coxreg",
-        "general_z"
-      )
-  ) {
+  } else if (type %in% c(t_types, z_types)) {
     check_numeric(stderr, lower = 0, call = call)
-  }
-
-  if (
-    type %in% c("pearson", "spearman", "kendall", "var", "prop", "propdiff")
-  ) {
+  } else {
     check_numeric(n, lower = 0, call = call)
   }
+}
 
-  #-----------------------------------------------------------------------------
-  # Lengths
-  #-----------------------------------------------------------------------------
-
+# Each estimate requires a matching set of distribution parameters.
+check_lengths <- function(type, estimate, n, df, stderr, tstat, call) {
   if (type %in% "ttest" && !same_length(df, estimate, tstat)) {
     cli::cli_abort(
       "Degrees of freedom (df) and t-statistics (tstat) must be the same length as estimates.",
@@ -400,11 +388,7 @@ validate_args <- function(
     )
   }
 
-  if (
-    type %in%
-      c("coxreg", "logreg", "poisreg", "general_z") &&
-      !same_length(stderr, estimate)
-  ) {
+  if (type %in% z_types && !same_length(stderr, estimate)) {
     cli::cli_abort(
       "Standard errors (stderr) must be the same length as estimates.",
       call = call
@@ -413,7 +397,7 @@ validate_args <- function(
 
   if (
     type %in%
-      c("pearson", "spearman", "kendall", "var", "prop") &&
+      c(corr_types, "var", "prop") &&
       !same_length(n, estimate)
   ) {
     cli::cli_abort(
@@ -428,7 +412,12 @@ validate_args <- function(
       call = call
     )
   }
+}
 
+# A difference has two input proportions but only one panel and one name.
+check_layout <- function(type, estimate, est_names, together, nrow, ncol, call) {
+  check_count(nrow, call = call)
+  check_count(ncol, call = call)
   if (
     !type %in% "propdiff" &&
       !is.null(est_names) &&
@@ -470,39 +459,72 @@ validate_args <- function(
       call = call
     )
   }
+}
 
-  #-----------------------------------------------------------------------------
-  # Values by type
-  #-----------------------------------------------------------------------------
-
-  if (type %in% "ttest") {
-    stderr_implied <- estimate / tstat
-
-    if (!all(is.finite(stderr_implied)) || any(stderr_implied <= 0)) {
-      cli::cli_abort(
-        c(
-          "The t-statistics must be non-zero and have the same sign as the estimates.",
-          i = "The standard error is calculated as {.code estimate / tstat} and must be positive."
-        ),
-        call = call
-      )
-    }
-  }
-
-  if (type %in% "var" && any(estimate <= 0)) {
-    cli::cli_abort("Variance estimates must be larger than 0.", call = call)
-  }
-
-  if (type %in% "var" && any(n <= 1)) {
+# Check nulls on the original parameter scale.
+check_nulls <- function(type, null_values, call) {
+  if (is.null(null_values)) return(invisible(NULL))
+  if (type %in% corr_types && any(abs(null_values) > 1)) {
     cli::cli_abort(
-      "Sample sizes for variance estimates must be larger than 1.",
+      "Null values for correlations must lie between -1 and 1.",
+      call = call
+    )
+  }
+
+  if (type == "prop" && any(null_values <= 0 | null_values >= 1)) {
+    cli::cli_abort(
+      "Null values for proportions must lie between 0 and 1 (excluding).",
+      call = call
+    )
+  }
+
+  if (type %in% "var" && any(null_values <= 0)) {
+    cli::cli_abort(
+      "Null values for variances must be larger than 0.",
       call = call
     )
   }
 
   if (
-    type %in% c("prop", "propdiff") && (any(estimate < 0) || any(estimate > 1))
+    type %in% "propdiff" && any(abs(null_values) > 1)
   ) {
+    cli::cli_abort(
+      "Null values for differences of proportions must lie between -1 and 1.",
+      call = call
+    )
+  }
+}
+
+# The implied standard error must be finite and positive.
+check_tstat <- function(estimate, tstat, call) {
+  stderr_implied <- estimate / tstat
+
+  if (!all(is.finite(stderr_implied)) || any(stderr_implied <= 0)) {
+    cli::cli_abort(
+      c(
+        "The t-statistics must be non-zero and have the same sign as the estimates.",
+        i = "The standard error is calculated as {.code estimate / tstat} and must be positive."
+      ),
+      call = call
+    )
+  }
+}
+
+check_variance <- function(estimate, n, call) {
+  if (any(estimate <= 0)) {
+    cli::cli_abort("Variance estimates must be larger than 0.", call = call)
+  }
+
+  if (any(n <= 1)) {
+    cli::cli_abort(
+      "Sample sizes for variance estimates must be larger than 1.",
+      call = call
+    )
+  }
+}
+
+check_proportions <- function(type, estimate, n, plot_type, call) {
+  if (any(estimate < 0 | estimate > 1)) {
     cli::cli_abort(
       "Please provide proportion estimates as decimals between 0 and 1.",
       call = call
@@ -516,7 +538,7 @@ validate_args <- function(
     )
   }
 
-  if (type %in% c("prop", "propdiff") && any(n < 1 | n != round(n))) {
+  if (any(n < 1 | n != round(n))) {
     cli::cli_abort(
       "Sample sizes for proportions must be whole numbers of at least 1.",
       call = call
@@ -525,69 +547,26 @@ validate_args <- function(
 
   # Distance to the nearest integer: `%% 1` alone would flag floating point
   # results just below an integer (e.g. 0.29 * 100 = 28.999999999999996)
-  if (
-    type %in% "propdiff" &&
-      any(abs(estimate * n - round(estimate * n)) >= 0.05)
-  ) {
+  counts <- estimate * n
+  tolerance <- 4 * .Machine$double.eps * pmax(1, counts)
+  if (type == "propdiff" && any(abs(counts - round(counts)) > tolerance)) {
     cli::cli_warn(
       "Number of successes (i.e. estimate*n) of proportions not integer! The number of successes was rounded (i.e. round(estimate*n))."
     )
   }
+}
 
-  if (
-    type %in% c("pearson", "spearman", "kendall") && any(abs(estimate) >= 1)
-  ) {
+# Enforce support and sample sizes before issuing approximation warnings.
+check_correlation <- function(type, estimate, n, call) {
+  if (any(abs(estimate) >= 1)) {
     cli::cli_abort(
       "Correlation coefficients must lie strictly between -1 and 1.",
       call = call
     )
   }
 
-  if (
-    type %in%
-      c("pearson", "spearman", "kendall") &&
-      !is.null(null_values) &&
-      any(abs(null_values) > 1)
-  ) {
-    cli::cli_abort(
-      "Null values for correlations must lie between -1 and 1.",
-      call = call
-    )
-  }
-
-  if (
-    type %in%
-      "prop" &&
-      !is.null(null_values) &&
-      (any(null_values <= 0) || any(null_values >= 1))
-  ) {
-    cli::cli_abort(
-      "Null values for proportions must lie between 0 and 1 (excluding).",
-      call = call
-    )
-  }
-
-  if (type %in% "var" && !is.null(null_values) && any(null_values <= 0)) {
-    cli::cli_abort(
-      "Null values for variances must be larger than 0.",
-      call = call
-    )
-  }
-
-  if (
-    type %in% "propdiff" && !is.null(null_values) && any(abs(null_values) > 1)
-  ) {
-    cli::cli_abort(
-      "Null values for differences of proportions must lie between -1 and 1.",
-      call = call
-    )
-  }
-
-  if (
-    (type %in% "pearson" && any(n < 4)) ||
-      (type %in% "spearman" && any(n < 4)) ||
-      (type %in% "kendall" && any(n < 5))
-  ) {
+  minimum <- if (type == "kendall") 5 else 4
+  if (any(n < minimum)) {
     cli::cli_abort(
       "Sample size must be at least 4 for Pearson and Spearman and at least 5 for Kendall's correlation.",
       call = call
@@ -605,6 +584,4 @@ validate_args <- function(
       "Approximations for Kendall's correlation are only valid for |r| < 0.8. Interpret with caution."
     )
   }
-
-  invisible(NULL)
 }

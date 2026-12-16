@@ -71,8 +71,8 @@ make_text_frame <- function(conf_level, alternative) {
 
   p_value <- switch(
     alternative,
-    two_sided = round((1 - conf_level), 10),
-    one_sided = round((2 - 2 * conf_level), 10)
+    two_sided = 1 - conf_level,
+    one_sided = 2 * (1 - conf_level)
   )
 
   data.frame(
@@ -80,4 +80,22 @@ make_text_frame <- function(conf_level, alternative) {
     theor_values = theor_values,
     p_value = p_value
   )
+}
+
+# CDF endpoints have different heights from a two-sided p-value curve.
+# Filter by the same underlying two-sided cutoff before mapping the guides.
+curve_guides <- function(conf_level, alternative, plot_type, p_cutoff) {
+  if (is.null(conf_level) || plot_type == "pdf") return(NULL)
+  frame <- make_text_frame(conf_level, alternative)
+  keep <- frame$p_value >= p_cutoff
+  if (plot_type == "cdf") {
+    heights <- conf_limit_probs(conf_level[keep], alternative)
+    return(data.frame(
+      label = heights, theor_values = I(rep(0, length(heights))),
+      p_value = heights
+    ))
+  }
+  frame <- frame[keep, , drop = FALSE]
+  if (plot_type == "s_val") frame$p_value <- -log2(frame$p_value)
+  frame
 }

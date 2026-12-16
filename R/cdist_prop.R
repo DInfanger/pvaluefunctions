@@ -1,17 +1,23 @@
 # Confidence distributions for proportions and differences of proportions.
 
 wilson_ci <- function(estimate, n, conf_level) {
-  z <- qnorm((conf_level + 1) / 2)
+  z <- qnorm((1 - conf_level) / 2, lower.tail = FALSE)
 
   p1 <- estimate + (1 / 2) * z^2 / n
   p2 <- z * sqrt((estimate * (1 - estimate) + (1 / 4) * z^2 / n) / n)
   p3 <- 1 + z^2 / n
 
-  c((p1 - p2) / p3, (p1 + p2) / p3)
+  # At the boundaries cancellation can otherwise put a grid endpoint just
+  # outside [0, 1], where the score contains a negative square root.
+  lower <- pmax(0, (p1 - p2) / p3)
+  upper <- pmin(1, (p1 + p2) / p3)
+  if (estimate == 0) lower[] <- 0
+  if (estimate == 1) upper[] <- 1
+  c(lower, upper)
 }
 
 wilson_cicc <- function(estimate, n, conf_level) {
-  z <- qnorm((conf_level + 1) / 2)
+  z <- qnorm((1 - conf_level) / 2, lower.tail = FALSE)
   x <- round(estimate * n) # To get number of successes/failures
   p <- x / n # Proportion consistent with rounded success count
   p_compl <- 1 - p
@@ -72,7 +78,8 @@ cdist_prop1 <- function(
   n_values = NULL,
   conf_level = NULL,
   null_values = NULL,
-  alternative = NULL
+  alternative = NULL,
+  markers = FALSE
 ) {
   # Auxiliary functions: the z-score of Wilson's interval as a function of the
   # true proportion x and its derivative with respect to x
@@ -112,37 +119,6 @@ cdist_prop1 <- function(
   for (i in seq_along(estimate)) {
     limits <- wilson_ci(estimate = estimate[i], n = n[i], conf_level = 1 - eps)
 
-    x_calc <- c(
-      estimate[i],
-      null_values,
-      seq(limits[1], limits[2], length.out = n_values)
-    )
-
-    z_calc <- cdf_fun(x = x_calc, n = n[i], p = estimate[i])
-    cdf_calc <- pnorm(z_calc)
-
-    res_list[[length(res_list) + 1]] <- cdist_res_matrix(
-      x = x_calc,
-      cdf = cdf_calc,
-      dens = dnorm(z_calc) * deriv_fun(x = x_calc, n = n[i], p = estimate[i]),
-      i = i,
-      p_one = pnorm(-abs(z_calc))
-    )
-
-    # Confidence intervals
-
-    if (!is.null(conf_level)) {
-      conf_list[[length(conf_list) + 1]] <- cdist_conf_matrix(
-        conf_level = conf_level,
-        limits = wilson_ci(
-          estimate = estimate[i],
-          n = n[i],
-          conf_level = two_sided_level(conf_level, alternative)
-        ),
-        i = i
-      )
-    }
-
     # Counternulls
 
     if (!is.null(null_values)) {
@@ -166,6 +142,35 @@ cdist_prop1 <- function(
           counternull = cn_tmp,
           i = i
         )
+    }
+
+    extra <- evaluation_points(null_values, counternull_list, i, markers)
+    x_calc <- c(estimate[i], seq(limits[1], limits[2], length.out = n_values), extra)
+
+    z_calc <- cdf_fun(x = x_calc, n = n[i], p = estimate[i])
+    cdf_calc <- pnorm(z_calc)
+
+    res_list[[length(res_list) + 1]] <- cdist_res_matrix(
+      x = x_calc,
+      cdf = cdf_calc,
+      dens = dnorm(z_calc) * deriv_fun(x = x_calc, n = n[i], p = estimate[i]),
+      i = i,
+      log_tail = pnorm(-abs(z_calc), log.p = TRUE),
+      n_extra = length(extra)
+    )
+
+    # Confidence intervals
+
+    if (!is.null(conf_level)) {
+      conf_list[[length(conf_list) + 1]] <- cdist_conf_matrix(
+        conf_level = conf_level,
+        limits = wilson_ci(
+          estimate = estimate[i],
+          n = n[i],
+          conf_level = two_sided_level(conf_level, alternative)
+        ),
+        i = i
+      )
     }
   }
 
@@ -206,7 +211,8 @@ cdist_propdiff <- function(
   n_values = NULL,
   conf_level = NULL,
   null_values = NULL,
-  alternative = NULL
+  alternative = NULL,
+  markers = FALSE
 ) {
   eps <- 1e-15
   est_diff <- estimate[1] - estimate[2]
@@ -232,7 +238,11 @@ cdist_propdiff <- function(
   p_two <- c(1 - conf_levels, 1 - conf_levels, rep(NA, n_gap))
 
   # No confidence distribution and density for this one
-  res_list <- list(cbind(values, NA, NA, p_two, p_two / 2, 1))
+  # A collapsed branch denotes the observed extreme difference. Retain
+  # only the highest p-value there, independent of the ordering of ties.
+  keep <- !duplicated(values) | is.na(p_two)
+  curve <- cbind(values, NA, NA, p_two, p_two / 2, 1, -log2(p_two), 1)
+  curve <- curve[keep, , drop = FALSE]
 
   # Confidence intervals
 
@@ -260,12 +270,13 @@ cdist_propdiff <- function(
   # collapsed onto the boundary (-1 or 1) have no counternull.
 
   counternull_of <- function(null_value) {
+    absent <- c(NA_real_, NA_real_)
     if (
       null_value > max(values) ||
         null_value < min(values) ||
         (null_value >= gap[1] && null_value <= gap[2])
     ) {
-      return(NA_real_)
+      return(absent)
     }
 
     side <- if (null_value > est_diff) 2L else 1L
@@ -273,9 +284,7 @@ cdist_propdiff <- function(
 
     # If the opposite branch is constant (e.g. estimate = c(1, 0) where the
     # upper limit is always 1), no counternull exists on that side.
-    if (gap[other_side] == outer_limits[other_side]) {
-      return(NA_real_)
-    }
+    if (gap[other_side] == outer_limits[other_side]) return(absent)
 
     null_conf <- uniroot(
       function(conf) {
@@ -286,19 +295,21 @@ cdist_propdiff <- function(
       tol = 1e-12
     )$root
 
-    wilson_cicc_diff(estimate, n, conf_level = null_conf)[other_side]
+    # Keep the height from the inversion for exact marker placement.
+    cn <- wilson_cicc_diff(estimate, n, conf_level = null_conf)[other_side]
+    c(cn, 1 - null_conf)
   }
 
   counternull_list <- list()
-
   if (!is.null(null_values)) {
+    points <- vapply(null_values, counternull_of, double(2L))
     counternull_list[[1]] <- cdist_counternull_matrix(
-      null_values = null_values,
-      counternull = vapply(null_values, counternull_of, double(1L)),
-      i = 1
+      null_values, points[1, ], 1
     )
+    if (markers) curve <- add_difference_points(curve, points)
   }
 
+  res_list <- list(curve)
   frames <- assemble_cdist_frames(
     res_list = res_list,
     conf_list = conf_list,
@@ -308,4 +319,13 @@ cdist_propdiff <- function(
   )
 
   c(frames, list(point_est = empty_point_est_frame(1)))
+}
+
+# Add only new marker coordinates and exclude them from AUCC integration.
+add_difference_points <- function(curve, points) {
+  x <- points[1, ]
+  keep <- is.finite(x) & !duplicated(x) & !x %in% curve[, 1]
+  if (!any(keep)) return(curve)
+  p <- points[2, keep]
+  rbind(curve, cbind(x[keep], NA, NA, p, p / 2, 1, -log2(p), 0))
 }
