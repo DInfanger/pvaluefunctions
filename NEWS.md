@@ -1,35 +1,32 @@
 ## NEWS and changes for the pvaluefunctions package
 
-Development version
+1.8.1
 -------------
 
-  * Differences of proportions now use rounded success counts throughout.
-    Reversing the groups preserves AUCC even when a branch collapses at a boundary.
-    Wilson limits for single proportions stay inside the unit interval.
-  * Normal, Student's t and variance curves now integrate over their full support.
-    Undefined areas return `NA` even for very small degrees of freedom.
-    Additional nulls and markers no longer extend the numerical integration grid.
-  * Extreme Pearson counternulls use rescaled tail integrals. Surprisal uses log
-    probabilities and interval calculations retain small tail probabilities.
-  * Decreasing transformations reverse CDFs and one-sided hypotheses. Invalid
-    transformations and detectable changes of direction now produce an error.
-  * Transformations only need to be finite and monotone over the displayed range.
-    Rounding error no longer counts as a change of direction. Values of the
-    transformed curve beyond the displayed range are `NA` where this fails.
-  * Pearson's correlation: half-integer sample sizes from 4.5 to 10.5 gave wrong
-    results or an error because of inaccurate values of `gsl::hyperg_2F1()`.
-    The hypergeometric function is now calculated in base R. The gsl package and
-    the GNU Scientific Library are no longer needed, and calculations are faster.
-  * Differences of proportions: the curve now extends down to `plot_p_limit` and
-    the AUCC is more accurate for small `n_values`.
-  * The modes for Spearman's and Kendall's correlation and proportions no longer
-    depend on `n_values`.
-  * Null values shown in at least one panel are no longer reported as hidden.
-    Counternulls on one-sided curves have the colour of their half.
-  * Logarithmic x-axes no longer warn about values of zero or less. Invalid
-    colours and identical x limits give a clear error.
-  * CDF guides mark the probabilities at both limits. Plots use exact counternull
-    coordinates, respect explicit x limits and support more than nine colours.
+Bug fixes
+
+  * Pearson's correlation coefficient: half-integer sample sizes from 4.5 to 10.5 (e.g. effective sample sizes) no longer give wrong results or an error. They were caused by inaccurate values of `gsl::hyperg_2F1()`.
+  * Pearson's correlation coefficient: counternulls of extreme null values are now accurate far in the tails.
+  * S-values stay finite and confidence limits stay accurate for extremely small tail probabilities.
+  * Differences of proportions: the curve now extends down to `plot_p_limit`. Previously it could stop early because the points were spaced too coarsely in the tails. This also makes the AUCC more accurate for small `n_values`.
+  * Differences of proportions: all calculations now use the rounded success counts, and the AUCC no longer changes if the groups are reversed.
+  * Proportions: Wilson limits for estimates of 0 or 1 no longer fall slightly outside of the unit interval because of rounding error. This gave `NaN` *p*-values for some sample sizes.
+  * The AUCC of types based on the t- and normal distribution and of variances is now calculated by exact integration over the full range. Extremely remote null values no longer change it slightly, and it is `NA` whenever it does not exist, even for very small degrees of freedom.
+  * The modes for Spearman's and Kendall's correlation and for proportions no longer depend on `n_values`.
+  * Decreasing transformations (e.g. `100 * (1 - exp(x))`) now also reverse the confidence distribution and the one-sided hypotheses.
+  * Plots of the confidence distribution (`plot_type = "cdf"`): the horizontal lines for the confidence levels now mark the probabilities at both confidence limits.
+  * Plotting fixes: counternulls are drawn at their exact position and, on one-sided curves, in the colour of their half. Null values outside of an explicit `xlim` are no longer drawn in the margin of the plot. Null values that are shown in at least one panel are no longer reported as not shown. More than nine curves can be plotted together in different colours. Logarithmic x-axes no longer give the warning "NaNs produced" if a curve includes values of zero or less.
+
+Changes
+
+  * The gsl package and the GNU Scientific Library are no longer needed. The hypergeometric function for Pearson's correlation coefficient is now calculated in base R, which is also faster.
+  * `trans` must now be finite and monotone over the displayed range and for all returned confidence limits, null values and counternulls. Otherwise, an error is given. If this only fails beyond the displayed range, the transformed values there are `NA`.
+  * Invalid colours (`col`) and two identical x limits (`xlim`) now give a clear error.
+
+Internal changes
+
+  * The code for the validation, the preparation of the curves, the AUCC and the plots was split into smaller functions.
+  * `grDevices` was moved from the suggested to the imported packages.
 
 1.8.0
 -------------
