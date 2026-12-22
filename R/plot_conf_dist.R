@@ -43,19 +43,12 @@ plot_conf_dist <- function(
   }
   ylab <- axis_labels(plot_type, ylab, ylab_sec)
   # Create a ggplot2-object with no geoms.
-  # When faceting multiple estimates with free x-axes and no user-supplied
-  # xlim, trim extreme tail rows for cdf/pdf so each panel frames its own bulk.
   facet <- n_est >= 2L && !together
   free_facets <- facet && !xlim_supplied
-  plot_data <- res$res_frame
-
-  if (free_facets && plot_type %in% c("cdf", "pdf")) {
-    plot_data <- plot_data[
-      is.na(plot_data$p_two) | plot_data$p_two >= p_cutoff,
-      ,
-      drop = FALSE
-    ]
-  }
+  plot_data <- visible_rows(
+    res$res_frame, x_scale, p_cutoff,
+    trim = free_facets && plot_type %in% c("cdf", "pdf")
+  )
 
   p <- ggplot(
     plot_data,
@@ -84,8 +77,16 @@ plot_conf_dist <- function(
     )
   }
   if (NROW(text_frame) > 0) p <- add_level_labels(p, text_frame)
-  p <- add_markers(p, res$res_frame, multi_together && !same_color, col)
+  p <- add_markers(p, plot_data, alternative, multi_together, same_color, col)
   style_curve_plot(p, title)
+}
+
+# Drop what the axes cannot show. With free x-axes, `trim` removes the extreme
+# tails of cdf/pdf curves so each panel frames its own bulk.
+visible_rows <- function(rows, x_scale, p_cutoff, trim) {
+  if (x_scale %in% "log") rows$values[which(rows$values <= 0)] <- NA_real_
+  if (trim) rows <- rows[is.na(rows$p_two) | rows$p_two >= p_cutoff, ]
+  rows
 }
 
 # Fill only missing labels, preserving custom expressions.
@@ -406,10 +407,16 @@ add_null_lines <- function(p, null_lines, x_scale, xlim, facet) {
 
   if (length(null_outside_plot) > 0) {
     # Print a message that shows which null values were outside of the x-axis limits.
-    nulls_outside <- unique(null_lines$null_value[null_outside_plot])
-    cli::cli_inform(
-      "The following null values are outside of the specified x-axis range (xlim) and are not shown: {.val {nulls_outside}}"
+    # With separate panels, a null value can still be shown in another panel.
+    nulls_outside <- setdiff(
+      null_lines$null_value[null_outside_plot],
+      null_lines$null_value[-null_outside_plot]
     )
+    if (length(nulls_outside) > 0) {
+      cli::cli_inform(
+        "The following null values are outside of the x-axis range and are not shown: {.val {nulls_outside}}"
+      )
+    }
 
     null_lines <- null_lines[-null_outside_plot, , drop = FALSE]
   }
@@ -458,14 +465,17 @@ add_level_labels <- function(p, text_frame) {
 }
 
 # Draw the exact evaluated marker rows as a separate point layer.
-add_markers <- function(p, rows, by_colour, col) {
-  points <- rows[!is.na(rows$counternull), , drop = FALSE]
+add_markers <- function(p, rows, alternative, multi_together, same_color, col) {
+  points <- rows[!is.na(rows$counternull) & !is.na(rows$values), , drop = FALSE]
   if (!nrow(points)) return(p)
-  if (by_colour) {
+  # Markers have the colour of their curve (see add_curves())
+  by_half <- alternative == "one_sided" && !multi_together
+  if (by_half || (multi_together && !same_color)) {
+    colour_by <- if (by_half) "hypothesis" else "variable"
     p <- p +
       geom_point(
         data = points,
-        aes(x = .data$values, y = .data$counternull, colour = .data$variable),
+        aes(x = .data$values, y = .data$counternull, colour = .data[[colour_by]]),
         size = 4,
         shape = 21,
         fill = "white",

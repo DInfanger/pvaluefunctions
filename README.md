@@ -66,7 +66,6 @@ automatically together with the package:
 
 - [cli](https://cran.r-project.org/package=cli)
 - [ggplot2](https://cran.r-project.org/package=ggplot2)
-- [gsl](https://cran.r-project.org/package=gsl)
 - [rlang](https://cran.r-project.org/package=rlang)
 - [scales](https://cran.r-project.org/package=scales)
 

@@ -1,6 +1,6 @@
 # Variances, proportions and differences of proportions.
 
-# Reference implementation of Newcombe's (1998) method 10: the intervals of the
+# Reference implementation of Newcombe's (1998) method 11: the intervals of the
 # two proportions are Wilson score intervals with continuity correction, taken
 # from stats::prop.test().
 newcombe_cc <- function(x1, n1, x2, n2, level) {
@@ -173,7 +173,24 @@ test_that("wilson_ci() equals prop.test() without continuity correction", {
 # Difference of proportions
 #-------------------------------------------------------------------------------
 
-test_that("wilson_cicc_diff() follows Newcombe's method 10", {
+test_that("wilson_cicc_diff() follows Newcombe's method 11", {
+  # Published limits: Newcombe (1998), Table II, method 11
+  published <- rbind(
+    c(56, 70, 48, 80, 0.0428, 0.3422),
+    c(9, 10, 3, 10, 0.1013, 0.8387),
+    c(6, 7, 2, 7, -0.0290, 0.8423),
+    c(5, 56, 0, 29, -0.0667, 0.2037),
+    c(0, 10, 0, 20, -0.2005, 0.3445),
+    c(0, 10, 0, 10, -0.3445, 0.3445),
+    c(10, 10, 0, 20, 0.6014, 1),
+    c(10, 10, 0, 10, 0.5128, 1)
+  )
+  for (i in seq_len(nrow(published))) {
+    row <- published[i, ]
+    limits <- wilson_cicc_diff(row[c(1, 3)] / row[c(2, 4)], row[c(2, 4)], 0.95)
+    expect_lt(max(abs(limits - row[5:6])), 5.1e-5)
+  }
+
   for (level in c(0.8, 0.95, 0.99)) {
     expect_equal(
       wilson_cicc_diff(c(56 / 70, 48 / 80), c(70, 80), level),

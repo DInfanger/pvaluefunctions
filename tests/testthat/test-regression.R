@@ -47,6 +47,22 @@ check_proportion_curve <- function(name, actual, expected) {
   )
 }
 
+# The points of the curve of a difference are now denser in the tails. Compare
+# the p-values on each side of the gap by interpolation.
+check_difference_curve <- function(name, actual, expected) {
+  actual <- actual[!is.na(actual$p_two), ]
+  expected <- expected[!is.na(expected$p_two), ]
+  for (side in split(expected, expected$values > mean(expected$values))) {
+    same_side <- (actual$values > mean(expected$values)) ==
+      (side$values[1] > mean(expected$values))
+    interp_p <- spline(
+      actual$values[same_side], actual$p_two[same_side],
+      xout = side$values, ties = mean
+    )$y
+    expect_equal(interp_p, side$p_two, tolerance = 1e-3, label = paste(name, "p_two"))
+  }
+}
+
 check_configuration <- function(name) {
   args <- configs[[name]]
   args$plot <- FALSE
@@ -97,10 +113,9 @@ check_configuration <- function(name) {
     ref$conf_frame$upr <- pmax(ref_lwr, ref_upr)
   }
 
-  # Spearman and Kendall modes are read off the grid; version 1.6.3 used a
-  # coarse uniform grid on (-1, 1) (step ~0.02), whereas version 1.8.0 uses a
-  # dense quantile grid around the estimate.
-  if (args$type %in% c("spearman", "kendall")) {
+  # Version 1.6.3 read these modes off a coarse uniform grid (step ~0.02 for
+  # correlations). They are now refined between the grid points.
+  if (args$type %in% c("spearman", "kendall", "prop")) {
     expect_lt(
       max(abs(res$point_est$est_mode - ref$point_est$est_mode)),
       0.02,
@@ -150,9 +165,11 @@ check_configuration <- function(name) {
       expect_equal(interp_p, ref_ok$p_two, tolerance = 2e-2, label = paste(name, v, "p_two"))
       expect_equal(interp_cdf, ref_ok$conf_dist, tolerance = 2e-2, label = paste(name, v, "conf_dist"))
     }
+  } else if (args$type == "propdiff") {
+    check_difference_curve(name, res$res_frame, ref$res_frame)
   } else {
-    # prop and propdiff keep the same grid, except p_one and s_val are now
-    # masked consistently with p_two < p_cutoff
+    # prop keeps the same grid, except p_one and s_val are now masked
+    # consistently with p_two < p_cutoff
     check_proportion_curve(name, res, ref$res_frame)
   }
 

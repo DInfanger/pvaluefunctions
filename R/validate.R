@@ -159,6 +159,7 @@ validate_args <- function(
   together,
   plot_legend,
   same_color,
+  col,
   nrow,
   ncol,
   plot_p_limit,
@@ -180,6 +181,7 @@ validate_args <- function(
   check_grid(n_values, plot_p_limit, cut_logyaxis, log_yaxis, alternative, call)
   check_levels(conf_level, null_values, call)
   check_axes(xlab, xlim, call)
+  check_colour(col, call)
   check_required(type, n, df, stderr, tstat, call)
   check_inputs(type, n, df, stderr, tstat, call)
   check_lengths(type, estimate, n, df, stderr, tstat, call)
@@ -303,6 +305,19 @@ check_axes <- function(xlab, xlim, call) {
         call = call
       )
     }
+
+    if (xlim[1] == xlim[2]) {
+      cli::cli_abort("The two x-axis limits (xlim) must differ.", call = call)
+    }
+  }
+}
+
+# Only the first colour is used, but all must be known to R.
+check_colour <- function(col, call) {
+  known <- length(col) > 0L && !anyNA(col) &&
+    !inherits(try(grDevices::col2rgb(col), silent = TRUE), "try-error")
+  if (!known) {
+    cli::cli_abort("{.arg col} must be a valid colour.", call = call)
   }
 }
 

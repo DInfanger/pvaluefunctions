@@ -196,3 +196,156 @@ test_that("15. Invalid transformations fail before producing intervals", {
   expect_error(fit(function(x) 1), "vector")
   expect_error(fit(function(x) x * NA_real_), "finite")
 })
+
+test_that("16. Transformations only have to be valid on the displayed range", {
+  fit <- function(f, estimate, stderr, type = "general_z", ...) {
+    conf_dist(
+      estimate = estimate, stderr = stderr, type = type, trans = f,
+      conf_level = 0.95, n_values = 200, plot = FALSE, ...
+    )
+  }
+  # exp() overflows in the remote tails of a heavy-tailed distribution
+  r <- fit("exp", 0.5, 1, "linreg", df = 3, null_values = 0, plot_type = "cdf")
+  expect_equal(r$conf_frame$upr, exp(0.5 + qt(0.975, 3)))
+  expect_equal(r$counternull_frame$counternull, exp(1))
+  shown <- r$res_frame$p_two >= 0.001
+  expect_false(anyNA(r$res_frame$values[shown]))
+  expect_true(all(is.finite(r$res_frame$values) | is.na(r$res_frame$values)))
+
+  # log() is undefined and x^2 changes direction beyond the displayed range
+  expect_no_warning(r <- fit("log", 5, 1))
+  expect_equal(r$conf_frame$lwr, log(5 + qnorm(0.025)))
+  r <- fit(function(x) x^2, 5, 1, plot_type = "cdf")
+  expect_false(is.unsorted(r$res_frame$conf_dist[!is.na(r$res_frame$values)]))
+
+  # A valid function keeps the values outside of the displayed range
+  expect_false(anyNA(fit("exp", 0.5, 1, plot_type = "cdf")$res_frame$values))
+
+  # Rounding error near an asymptote is not a change of direction
+  inv_logit <- function(x) exp(x) / (1 + exp(x))
+  r <- fit(inv_logit, 2, 6, plot_p_limit = 0)
+  expect_equal(r$conf_frame$upr, plogis(2 + 6 * qnorm(0.975)))
+
+  # Limits on the x-axis can exclude the undefined part, but not add to it
+  expect_error(suppressWarnings(fit("log", 3, 1)), "displayed range")
+  expect_no_error(fit("log", 3, 1, xlim = c(1, 5)))
+  expect_error(suppressWarnings(fit("log", 5, 1, xlim = c(-1, 5))), "finite")
+})
+
+test_that("17. Pearson is correct for half-integer sample sizes", {
+  # Reference: FLINT (arb_hypgeom_2f1() of the R package flint, 1024 bits) for
+  # 2F1(-1/2, 3/2; n - 1/2; x) and 2F1(1/2, 5/2; n + 1/2; x), used for the
+  # density and its mode
+  x <- c(0.2, 0.6, 0.99)
+  reference <- rbind(
+    c(4, 0.9558693061090586, 0.8578826710631644, 0.7399549037377943,
+      1.061561651398093, 1.242020200145696, 1.684842735722767),
+    c(4.5, 0.9615029429905771, 0.877074490288009, 0.7789629413899348,
+      1.05490865614014, 1.209696108860433, 1.534263805265749),
+    c(5.5, 0.9693413441958081, 0.9032875600709314, 0.82987096161242,
+      1.045120160697469, 1.16502532368544, 1.371259803972664),
+    c(7.5, 0.9782227980331233, 0.9322733207600196, 0.8834339935164969,
+      1.033222903853698, 1.115237916690335, 1.231131949234778),
+    c(10.5, 0.9848243460845507, 0.9533106507115704, 0.9207876196264739,
+      1.023783236008877, 1.079100706937065, 1.147862956961027),
+    c(30.7, 0.9950129931468334, 0.9849140844736626, 0.9748976026550501,
+      1.008146501545771, 1.02530142713955, 1.043282554089407)
+  )
+  for (i in seq_len(nrow(reference))) {
+    n <- reference[i, 1]
+    actual <- c(
+      hyperg_2f1(-0.5, 1.5, n - 0.5, x), hyperg_2f1(0.5, 2.5, n + 0.5, x)
+    )
+    # Neighbouring values are averaged at half-integer sample sizes
+    limit <- if (n %in% c(4.5, 5.5, 7.5)) 1e-8 else 1e-12
+    expect_lt(max(abs(actual / reference[i, -1] - 1)), limit)
+  }
+  # Results lie between those of the neighbouring sample sizes
+  for (n in c(4.5, 10.5)) {
+    expect_no_warning(
+      r <- cd(rep(0.5, 3), n = n + c(-0.1, 0, 0.1), type = "pearson", n_values = 20)
+    )
+    for (point in c("est_mean", "est_median", "est_mode")) {
+      expect_equal(
+        r$point_est[[point]][2], mean(r$point_est[[point]][c(1, 3)]),
+        tolerance = 1e-3
+      )
+    }
+  }
+})
+
+test_that("18. Curves of differences reach the lower limit of the p-values", {
+  fit <- function(n_values, limit) {
+    conf_dist(
+      estimate = c(0.68, 0.5), n = c(100, 150), type = "propdiff",
+      n_values = n_values, plot_p_limit = limit, plot = FALSE
+    )
+  }
+  for (limit in c(1e-3, 1e-5, 1e-8)) {
+    p <- fit(1000, limit)$res_frame$p_two
+    expect_equal(min(p, na.rm = TRUE), limit, tolerance = 0.1)
+  }
+  # Both branches start at a p-value of one, next to the gap
+  rows <- fit(1000, 0.001)$res_frame
+  rows <- rows[!is.na(rows$values), ]
+  gap <- range(which(is.na(rows$p_two)))
+  expect_equal(rows$p_two[gap + c(-1, 1)], c(1, 1))
+
+  aucc <- function(n_values) fit(n_values, 0.001)$aucc_frame$aucc
+  # The evenly spaced levels gave an area that was 4% too large
+  expect_equal(aucc(100), aucc(1e4), tolerance = 0.015)
+})
+
+test_that("19. Modes do not depend on the grid resolution", {
+  for (type in c("spearman", "kendall", "prop")) {
+    mode <- function(n_values) {
+      cd(0.6, n = 12, type = type, n_values = n_values)$point_est$est_mode
+    }
+    expect_equal(mode(50), mode(1e4), tolerance = 1e-5)
+  }
+})
+
+test_that("20. Plots report hidden nulls and colour markers consistently", {
+  # Each null value is shown in one of the two panels
+  expect_no_message(
+    conf_dist_quiet(
+      c(0, 10), stderr = c(1, 1), type = "general_z", null_values = c(0, 10)
+    )
+  )
+  # Values below zero cannot be drawn on a logarithmic axis
+  expect_no_warning(
+    r <- conf_dist_quiet(
+      1, stderr = 1, type = "general_z", x_scale = "logarithm", xlim = c(0.1, 3)
+    )
+  )
+  expect_true(any(r$res_frame$values < 0, na.rm = TRUE))
+  # The marker has the colour of its half of a one-sided curve
+  r <- conf_dist_quiet(
+    1, stderr = 1, type = "general_z", alternative = "one_sided",
+    null_values = 1.5, plot_counternull = TRUE
+  )
+  layers <- lapply(seq_along(r$plot$layers), ggplot2::layer_data, plot = r$plot)
+  marker <- Filter(function(d) "shape" %in% names(d), layers)[[1]]
+  expect_equal(marker$x, 0.5)
+  expect_equal(marker$colour, "#08A9CF")
+})
+
+test_that("21. Counternull markers of differences lie on the curve", {
+  r <- conf_dist_quiet(
+    c(0.68, 0.5), n = c(100, 150), type = "propdiff", null_values = c(0, 0.3),
+    plot_counternull = TRUE
+  )
+  rows <- r$res_frame[!is.na(r$res_frame$counternull), ]
+  expect_equal(rows$values, sort(r$counternull_frame$counternull))
+  curve <- r$res_frame[is.na(r$res_frame$counternull) & !is.na(r$res_frame$p_two), ]
+  expect_equal(
+    rows$counternull, approx(curve$values, curve$p_two, rows$values)$y,
+    tolerance = 1e-4
+  )
+})
+
+test_that("22. Colours and x limits are validated", {
+  expect_error(cd(1, stderr = 1, type = "general_z", col = "notacolour"), "colour")
+  expect_error(cd(1, stderr = 1, type = "general_z", col = NULL), "colour")
+  expect_error(cd(1, stderr = 1, type = "general_z", xlim = c(1, 1)), "differ")
+})

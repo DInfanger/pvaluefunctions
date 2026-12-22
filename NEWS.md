@@ -13,6 +13,21 @@ Development version
     probabilities and interval calculations retain small tail probabilities.
   * Decreasing transformations reverse CDFs and one-sided hypotheses. Invalid
     transformations and detectable changes of direction now produce an error.
+  * Transformations only need to be finite and monotone over the displayed range.
+    Rounding error no longer counts as a change of direction. Values of the
+    transformed curve beyond the displayed range are `NA` where this fails.
+  * Pearson's correlation: half-integer sample sizes from 4.5 to 10.5 gave wrong
+    results or an error because of inaccurate values of `gsl::hyperg_2F1()`.
+    The hypergeometric function is now calculated in base R. The gsl package and
+    the GNU Scientific Library are no longer needed, and calculations are faster.
+  * Differences of proportions: the curve now extends down to `plot_p_limit` and
+    the AUCC is more accurate for small `n_values`.
+  * The modes for Spearman's and Kendall's correlation and proportions no longer
+    depend on `n_values`.
+  * Null values shown in at least one panel are no longer reported as hidden.
+    Counternulls on one-sided curves have the colour of their half.
+  * Logarithmic x-axes no longer warn about values of zero or less. Invalid
+    colours and identical x limits give a clear error.
   * CDF guides mark the probabilities at both limits. Plots use exact counternull
     coordinates, respect explicit x limits and support more than nine colours.
 

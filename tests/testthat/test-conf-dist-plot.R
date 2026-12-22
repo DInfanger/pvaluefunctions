@@ -407,7 +407,7 @@ test_that("null values are placed correctly for odds ratios", {
 
   expect_message(
     plot_of(estimate = log(2), stderr = 0.3, type = "logreg", trans = "exp", null_values = log(100), xlim = log(c(1, 4))),
-    "outside of the specified x-axis range"
+    "outside of the x-axis range"
   )
 })
 

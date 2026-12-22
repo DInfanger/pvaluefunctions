@@ -199,7 +199,12 @@ cdist_prop1 <- function(
       upper = 10,
       rel.tol = 1e-10
     )$value
-    point_est_frame$est_mode[i] <- point_est_mode(frames$res_frame, i)
+    point_est_frame$est_mode[i] <- point_est_mode(
+      frames$res_frame, i,
+      function(x) {
+        dnorm(cdf_fun(x, n[i], estimate[i])) * deriv_fun(x, n[i], estimate[i])
+      }
+    )
   }
 
   c(frames, list(point_est = point_est_frame))
@@ -218,9 +223,11 @@ cdist_propdiff <- function(
   est_diff <- estimate[1] - estimate[2]
 
   # Two-sided p-values only: each confidence level gives the two values at
-  # which the p-value function equals 1 - level. Ensure at least two levels
-  # even when n_values = 2.
-  conf_levels <- seq(eps, 1 - eps, length.out = max(2L, ceiling(n_values / 2)))
+  # which the p-value function equals 1 - level. The p-values are spaced
+  # evenly on the logit scale (see prob_grid()) so that both tails are covered.
+  # Ensure at least two levels even when n_values = 2.
+  n_levels <- max(2L, ceiling(n_values / 2))
+  conf_levels <- 1 - 2 * plogis(seq(0, qlogis(eps / 2), length.out = n_levels))
   x_calc <- vapply(
     conf_levels,
     wilson_cicc_diff,
@@ -231,10 +238,12 @@ cdist_propdiff <- function(
 
   # The continuity correction leaves a gap around the estimate even for a
   # confidence level of (almost) 0. It is filled with values without p-values.
+  # Its ends belong to the curve: a missing p-value there would cut off the tip.
   n_gap <- 100L
   gap <- wilson_cicc_diff(estimate, n, conf_level = eps)
   outer_limits <- wilson_cicc_diff(estimate, n, conf_level = 1 - eps)
-  values <- c(x_calc[1, ], x_calc[2, ], seq(gap[1], gap[2], length.out = n_gap))
+  gap_values <- seq(gap[1], gap[2], length.out = n_gap + 2L)[-c(1L, n_gap + 2L)]
+  values <- c(x_calc[1, ], x_calc[2, ], gap_values)
   p_two <- c(1 - conf_levels, 1 - conf_levels, rep(NA, n_gap))
 
   # No confidence distribution and density for this one

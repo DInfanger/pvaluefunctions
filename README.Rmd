@@ -47,7 +47,6 @@ The package depends on the following R packages, which are installed automatical
 
 * [cli](https://cran.r-project.org/package=cli)
 * [ggplot2](https://cran.r-project.org/package=ggplot2)
-* [gsl](https://cran.r-project.org/package=gsl)
 * [rlang](https://cran.r-project.org/package=rlang)
 * [scales](https://cran.r-project.org/package=scales)
 

@@ -53,12 +53,19 @@ assemble_cdist_frames <- function(
   )
 }
 
-# Internal helper: mode of the confidence density of estimate i on the grid.
-point_est_mode <- function(res_frame, i) {
-  values <- res_frame$values[res_frame$variable == i]
-  conf_dens <- res_frame$conf_dens[res_frame$variable == i]
+# Internal helper: mode of the confidence density of estimate i. The highest
+# grid point is refined between its neighbours using the density function. An
+# infinite density (proportions of 0 or 1) has its mode at that grid point.
+point_est_mode <- function(res_frame, i, density) {
+  rows <- res_frame[res_frame$variable == i, ]
+  top <- which.max(rows$conf_dens)
+  mode <- rows$values[top]
+  if (is.infinite(rows$conf_dens[top])) return(mode)
 
-  values[which.max(conf_dens)]
+  x <- sort(unique(rows$values))
+  at <- match(mode, x)
+  around <- range(x[max(1, at - 1)], x[min(length(x), at + 1)])
+  optimize(density, around, maximum = TRUE, tol = 1e-6 * diff(around))$maximum
 }
 
 # Each limit uses the same small tail. Never form the larger probability

@@ -112,7 +112,17 @@ curve_hypotheses <- function(rows, split, alternative) {
   factor(side, levels = c("less", "greater"))
 }
 
-# Check the evaluated parameter range, including limits outside the plot.
+# Direction of the finite values y along a sorted parameter: 1 (increasing),
+# -1 (decreasing) or NA if y reverses by more than rounding error.
+monotone_direction <- function(y) {
+  if (any(!is.finite(y))) return(NA_real_)
+  direction <- sign(y[length(y)] - y[1])
+  tolerance <- 8 * .Machine$double.eps * max(abs(y))
+  if (direction == 0 || any(direction * diff(y) < -tolerance)) return(NA_real_)
+  direction
+}
+
+# Check the parameter values that are displayed or returned as results.
 # A finite grid can detect a reversal but cannot prove global monotonicity.
 is_decreasing <- function(x, fun) {
   x <- sort(unique(x[is.finite(x)]))
@@ -121,21 +131,36 @@ is_decreasing <- function(x, fun) {
     cli::cli_abort("{.arg trans} must return a numeric vector of the input length.")
   }
   if (any(!is.finite(y))) {
-    cli::cli_abort("{.arg trans} must give finite values on the evaluated range.")
+    cli::cli_abort(c(
+      "{.arg trans} must give finite values on the displayed range.",
+      i = "The range can be reduced with {.arg xlim} or a larger {.arg plot_p_limit}. Confidence limits, null values and counternulls must also be finite."
+    ))
   }
-  delta <- diff(y)
-  if (any(delta > 0) == any(delta < 0)) {
-    cli::cli_abort("{.arg trans} must be monotone over the parameter range.")
+  direction <- monotone_direction(y)
+  if (is.na(direction)) {
+    cli::cli_abort("{.arg trans} must be monotone over the displayed range.")
   }
-  any(delta < 0)
+  direction < 0
+}
+
+# The grid extends far beyond the displayed range `xlim`. If the function is
+# not finite and monotone out there, the values outside of `xlim` are missing.
+transform_values <- function(x, trans_fun, xlim) {
+  y <- suppressWarnings(trans_fun(x))
+  if (is.na(monotone_direction(y[order(x)]))) {
+    y[x < xlim[1] | x > xlim[2]] <- NA_real_
+  }
+  y
 }
 
 # Transform estimates and intervals pointwise. A decreasing function also
 # reverses the CDF and the directional hypotheses. Keep small tails directly.
 transform_curves <- function(res, trans_fun, xlim) {
+  x <- res$res_frame$values
   decreasing <- is_decreasing(c(
-    res$res_frame$values, xlim, res$conf_frame$lwr, res$conf_frame$upr,
-    res$counternull_frame$counternull
+    x[x >= xlim[1] & x <= xlim[2]], xlim, res$point_est$est_median,
+    res$conf_frame$lwr, res$conf_frame$upr,
+    res$counternull_frame$null_value, res$counternull_frame$counternull
   ), trans_fun)
   if (decreasing) {
     d <- res$res_frame
@@ -148,7 +173,7 @@ transform_curves <- function(res, trans_fun, xlim) {
     )
   }
 
-  res$res_frame$values <- trans_fun(res$res_frame$values)
+  res$res_frame$values <- transform_values(x, trans_fun, xlim)
 
   point_est_cols <- c("est_mean", "est_median", "est_mode")
   res$point_est[point_est_cols] <- lapply(

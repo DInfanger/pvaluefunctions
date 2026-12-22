@@ -1,5 +1,48 @@
 # Confidence distributions for correlation coefficients.
 
+# Internal helper: power series of the Gauss hypergeometric function, summed
+# backwards (Horner). The number of terms is set by the largest x.
+hyperg_series <- function(a, b, c, x) {
+  top <- max(x)
+  term <- total <- 1
+  last <- 0
+  while (abs(term) > 1e-17 * abs(total) && last < 20000) {
+    term <- term * (a + last) * (b + last) / ((c + last) * (last + 1)) * top
+    total <- total + term
+    last <- last + 1
+  }
+  result <- 1
+  for (k in last:0) {
+    result <- 1 + (a + k) * (b + k) / ((c + k) * (k + 1)) * x * result
+  }
+  result
+}
+
+# Internal helper: Gauss hypergeometric function for 0 <= x < 1 and c > a + b.
+# The series converges slowly near x = 1 if c is small. It is then reflected to
+# 1 - x (Abramowitz & Stegun 15.3.6), which is undefined if c - a - b is an
+# integer (half-integer sample sizes): use the mean of two neighbours there.
+hyperg_2f1 <- function(a, b, c, x) {
+  reflected <- function(x, c) {
+    d <- c - a - b
+    gamma(c) * (
+      gamma(d) / (gamma(c - a) * gamma(c - b)) *
+        hyperg_series(a, b, 1 - d, 1 - x) +
+        (1 - x)^d * gamma(-d) / (gamma(a) * gamma(b)) *
+          hyperg_series(c - a, c - b, 1 + d, 1 - x)
+    )
+  }
+  far <- x > 0.5 & c <= 7
+  result <- x
+  if (any(!far)) result[!far] <- hyperg_series(a, b, c, x[!far])
+  if (any(far)) {
+    excess <- c - a - b
+    shift <- if (abs(excess - round(excess)) < 1e-5) 2e-5 else 0
+    result[far] <- (reflected(x[far], c - shift) + reflected(x[far], c + shift)) / 2
+  }
+  result
+}
+
 cdist_corr <- function(
   estimate = NULL,
   stderr = NULL,
@@ -98,7 +141,13 @@ cdist_corr <- function(
 
   for (i in seq_along(estimate)) {
     point_est_frame$est_mean[i] <- mean_fun(estimate[i], stderr[i])
-    point_est_frame$est_mode[i] <- point_est_mode(frames$res_frame, i)
+    point_est_frame$est_mode[i] <- point_est_mode(
+      frames$res_frame, i,
+      function(x) {
+        z <- (atanh(x) - atanh(estimate[i])) / stderr[i]
+        dnorm(z) / (stderr[i] * (1 - x^2))
+      }
+    )
   }
 
   c(frames, list(point_est = point_est_frame))
@@ -134,13 +183,7 @@ cdist_corr_exact <- function(
   # Separate the smooth hypergeometric factor from the powers that change
   # rapidly near the endpoints of the parameter space.
   log_hypergeom <- function(rho, r, n) {
-    log(gsl::hyperg_2F1(
-      -1 / 2,
-      3 / 2,
-      n - 0.5,
-      (1 + r * rho) / 2,
-      strict = FALSE
-    ))
+    log(hyperg_2f1(-1 / 2, 3 / 2, n - 0.5, (1 + r * rho) / 2))
   }
 
   conf_dens_corr <- function(rho, r, n) {
@@ -494,25 +537,13 @@ cdist_corr_exact <- function(
     pdf_deriv_core <- function(rho) {
       -(4 *
         (2 * (nu - 2) * rho + r * (1 - 2 * nu + 3 * rho^2)) *
-        gsl::hyperg_2F1(
-          -1 / 2,
-          3 / 2,
-          1 / 2 + nu,
-          1 / 2 * (1 + r * rho),
-          strict = FALSE
-        ) *
+        hyperg_2f1(-1 / 2, 3 / 2, 1 / 2 + nu, 1 / 2 * (1 + r * rho)) *
         gamma_ratio_1 +
         3 *
           r *
           (r * rho - 1) *
           (rho^2 - 1) *
-          gsl::hyperg_2F1(
-            1 / 2,
-            5 / 2,
-            3 / 2 + nu,
-            1 / 2 * (1 + rho * r),
-            strict = FALSE
-          ) *
+          hyperg_2f1(1 / 2, 5 / 2, 3 / 2 + nu, 1 / 2 * (1 + rho * r)) *
           gamma_ratio_2)
     }
 
