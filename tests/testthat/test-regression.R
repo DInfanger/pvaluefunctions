@@ -70,6 +70,11 @@ check_configuration <- function(name) {
   res <- suppressMessages(suppressWarnings(do.call(conf_dist, args)))
   ref <- reference[[name]]
 
+  # The p-values and s-values at the null values are new in version 1.9.0
+  res["counternull_frame"] <- list(
+    res$counternull_frame[c("null_value", "counternull", "variable")]
+  )
+
   # Version 1.6.3 read the median of the t- and normal distributions, of
   # Fisher's z (Spearman, Kendall) and of proportions off a coarse grid. It is
   # now exactly the estimate. The counternull of a proportion was also read off

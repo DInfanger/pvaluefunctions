@@ -77,7 +77,9 @@ calculate_curves <- function(
     pearson = cdist_corr_exact,
     var = cdist_var,
     prop = cdist_prop1,
-    propdiff = cdist_propdiff
+    propdiff = cdist_propdiff,
+    cohensd = cdist_cohensd,
+    cohensd_one = cdist_cohensd
   )
   do.call(fun, args)
 }

@@ -8,14 +8,14 @@
 #'
 #' The function \code{conf_dist} generates confidence distributions (cdf), confidence densities (pdf), Shannon surprisal (s-value) functions and \emph{p}-value functions for several commonly used estimates. In addition, counternulls (see Rosenthal et al. 1994), point estimates and the area under the confidence curve (AUCC) are calculated.
 #'
-#' \emph{P}-value functions and confidence intervals are calculated based on the \emph{t}-distribution for \emph{t}-tests, linear regression coefficients, and gamma regression models (GLM). The normal distribution is used for logistic regression, Poisson regression and Cox regression models. For Pearson's correlation coefficient, the exact confidence distribution is used (see Taraldsen 2023). For Spearman's and Kendall's correlation coefficients, Fisher's transform is used using the corresponding variances (see Bonett et al. 2000). \emph{P}-value functions and confidence intervals for variances are constructed using the chi-squared distribution. Finally, Wilson's score intervals are used for one proportion. For differences of proportions, the Wilson score interval with continuity correction is used (Newcombe 1998).
+#' \emph{P}-value functions and confidence intervals are calculated based on the \emph{t}-distribution for \emph{t}-tests, linear regression coefficients, and gamma regression models (GLM). The normal distribution is used for logistic regression, Poisson regression and Cox regression models. For Pearson's correlation coefficient, the exact confidence distribution is used (see Taraldsen 2023). For Spearman's and Kendall's correlation coefficients, Fisher's transform is used using the corresponding variances (see Bonett et al. 2000). \emph{P}-value functions and confidence intervals for variances are constructed using the chi-squared distribution. Finally, Wilson's score intervals are used for one proportion. For differences of proportions, the Wilson score interval with continuity correction is used (Newcombe 1998). For Cohen's d of one sample or two independent groups, the exact confidence distribution based on the noncentral \emph{t}-distribution is used (Cumming & Finch 2001). It assumes normally distributed values and, for two groups, equal variances.
 #'
-#' @param estimate Numerical vector containing the estimate(s). For `propdiff`, all calculations use the rounded success counts `round(estimate * n)` divided by the corresponding sample sizes.
-#' @param n Numerical vector containing the sample size(s). Required for correlations, variances, proportions and differences between proportions. Must be equal to the number of estimates. Must be whole numbers for proportions and differences between proportions.
+#' @param estimate Numerical vector containing the estimate(s). For `propdiff`, all calculations use the rounded success counts `round(estimate * n)` divided by the corresponding sample sizes. For `cohensd`, the mean difference divided by the pooled standard deviation. For `cohensd_one`, the difference between the mean and its reference value divided by the standard deviation. Both without a correction for small samples (see the section on Hedges' g).
+#' @param n Numerical vector containing the sample size(s). Required for correlations, variances, proportions, differences between proportions and Cohen's d. Must be equal to the number of estimates, except for `cohensd`, which needs the sizes of both groups for every estimate, e.g. `n = c(n1, n2)` for one and `n = c(n1, n2, n1, n2)` for two estimates. Must be whole numbers for proportions and differences between proportions.
 #' @param df Numerical vector containing the degrees of freedom. Required for statistics based on the \emph{t}-distribution (e.g. linear regression) and \emph{t}-tests. Must be equal to the number of estimates.
 #' @param stderr Numerical vector containing the standard error(s) of the estimate(s). Required for statistics based on the \emph{t}-distribution (e.g. linear regression) and the normal distribution (e.g. logistic regression). Must be equal to the number of estimates.
 #' @param tstat Numerical vector containing the \emph{t}-statistic(s). Required for \emph{t}-tests (means and mean differences). Must be equal to the number of estimates.
-#' @param type String indicating the type of the estimate. Must be one of the following: \code{ttest}, \code{linreg}, \code{gammareg}, \code{general_t}, \code{logreg}, \code{poisreg}, \code{coxreg}, \code{general_z}, \code{pearson}, \code{spearman}, \code{kendall}, \code{var}, \code{prop}, \code{propdiff}.
+#' @param type String indicating the type of the estimate. Must be one of the following: \code{ttest}, \code{linreg}, \code{gammareg}, \code{general_t}, \code{logreg}, \code{poisreg}, \code{coxreg}, \code{general_z}, \code{pearson}, \code{spearman}, \code{kendall}, \code{var}, \code{prop}, \code{propdiff}, \code{cohensd} (two independent groups), \code{cohensd_one} (one sample or paired data).
 #' @param plot_type String indicating the type of plot. Must be one of the following: \code{cdf} (confidence distribution), \code{pdf} (confidence density), \code{p_val} (\emph{p}-value function, the default), \code{s_val} (Surprisal value functions). For differences between independent proportions, only \emph{p}-value functions and Surprisal values are available.
 #' @param n_values (optional) Integer indicating the number of points that are used to generate the graphics. Must be a whole number of at least 2. The higher this number, the higher the computation time and resolution.
 #' @param est_names (optional) String vector indicating the names of the estimate(s). Must be equal to the number of estimates (or length 1 for \code{propdiff}).
@@ -45,10 +45,19 @@
 #' @return \code{conf_dist} invisibly returns a list with the following elements:
 #'   * `res_frame`: A data frame with the parameter values (e.g. mean differences, odds ratios etc.), \emph{p}-values (one- and two-sided), s-values, confidence distributions and densities, variable names and type of hypothesis. If \code{plot_counternull = TRUE}, \code{null_values} is specified and \code{plot_type} is \code{"p_val"} or \code{"s_val"}, it also contains the counternulls to plot.
 #'   * `conf_frame`: A data frame with the specified confidence level(s), the corresponding lower and upper limits and the variable names. \code{NULL} if \code{conf_level} was not specified.
-#'   * `counternull_frame`: A data frame with the null values and their counternulls. \code{NULL} if \code{null_values} were not specified.
+#'   * `counternull_frame`: A data frame with the null values and their counternulls, two-sided \emph{p}-values (`p_two`), one-sided \emph{p}-values (`p_one`, the smaller of the two) and s-values (`s_val`, based on `p_two`). \code{NULL} if \code{null_values} were not specified. For differences of proportions, null values so close to the estimate that the continuity-corrected curve has a gap there have no \emph{p}-value (`NA`).
 #'   * `point_est`: A data frame with the mean, median and mode of the confidence densities.
 #'   * `aucc_frame`: A data frame with the AUCC (area under the confidence curve, see Berrar 2017), calculated on the untransformed scale using full-support integrals for normal, Student's t and variance curves, and trapezoidal integration for the remaining types (`NA` when the AUCC does not exist, i.e. `df <= 1` for \emph{t}-based types or `n <= 3` for variances), and, when \code{null_values} is specified, the proportion of the AUCC that lies above each null value (`p_above_null`).
 #'   * `plot`: A ggplot2 object. Only if \code{plot = TRUE} was specified.
+#'
+#' The list has the class `conf_dist`, so that printing it shows a summary instead of all points of the curves (see [print.conf_dist()]).
+#' @section Cohen's d for paired data:
+#' Use `type = "cohensd_one"` if the mean of the paired differences was divided by the standard deviation of these differences (often called d_z), with the number of pairs as `n`. Versions that divide by the standard deviation of the measurements (e.g. d_av) have a different distribution and are not supported.
+#' @section Hedges' g:
+#' Hedges' g is Cohen's d multiplied by a correction factor J for small samples (Hedges 1981). Both estimate the same standardized mean difference and lead to the same \emph{p}-value function. If only g is known, convert it back with `d = g / J` and use `cohensd` or `cohensd_one`. The factor depends on the degrees of freedom `df`, which are `n1 + n2 - 2` for two groups and `n - 1` for one sample: `J <- exp(lgamma(df / 2) - lgamma((df - 1) / 2)) / sqrt(df / 2)`. If g was calculated with the approximation `J = 1 - 3 / (4 * df - 1)`, use that instead. The \emph{p}-value function has its peak close to d and not at g.
+#' @section Equivalence tests:
+#' To test if a parameter lies within the equivalence bounds -b and b, use \code{null_values = c(-b, b)}. If the point estimate lies between the bounds, the \emph{p}-value of the two one-sided tests (TOST) is the larger of the two values of `p_one` in `counternull_frame`. If it does not, the data do not support equivalence.
+#' @seealso [conf_dist_model()] to use the coefficients of a fitted model.
 #' @references Bender R, Berg G, Zeeb H. Tutorial: using confidence curves in medical research. \emph{Biom J.} 2005;47(2):237-247.
 #'
 #' Berrar D. Confidence curves: an alternative to null hypothesis significance testing for the comparison of classifiers. \emph{Mach Learn.} 2017;106:911-949.
@@ -56,6 +65,10 @@
 #' Bonett DG, Wright TA. Sample size requirements for estimating Pearson, Kendall and Spearman correlations. \emph{Psychometrika.} 2000;65(1):23-28.
 #'
 #' Cole SR, Edwards JK, Greenland S. Surprise! \emph{Am J Epidemiol.} 2021;190(2):191-193.
+#'
+#' Cumming G, Finch S. A primer on the understanding, use, and calculation of confidence intervals that are based on central and noncentral distributions. \emph{Educ Psychol Meas.} 2001;61(4):532-574.
+#'
+#' Hedges LV. Distribution theory for Glass's estimator of effect size and related estimators. \emph{J Educ Stat.} 1981;6(2):107-128.
 #'
 #' Infanger D, Schmidt-Trucksäss A. \emph{P} value functions: An underused method to present research results and to promote quantitative reasoning. \emph{Stat Med.} 2019;38:4189-4197.
 #'
@@ -248,6 +261,36 @@
 #'   , inverted = FALSE
 #'   , x_scale = "default"
 #'   , plot = TRUE
+#' )
+#'
+#' #======================================================================================
+#' # Cohen's d for two independent groups
+#' #======================================================================================
+#'
+#' res <- conf_dist(
+#'   estimate = 0.5
+#'   , n = c(30, 35)
+#'   , type = "cohensd"
+#'   , conf_level = 0.95
+#'   , null_values = 0
+#'   , xlab = "Cohen's d"
+#'   , plot_counternull = TRUE
+#' )
+#' res # Summary with the p-value and s-value of the null value
+#'
+#' # The same if only Hedges' g is known
+#'
+#' g <- 0.494
+#' df <- 30 + 35 - 2
+#' J <- exp(lgamma(df / 2) - lgamma((df - 1) / 2)) / sqrt(df / 2)
+#'
+#' res <- conf_dist(
+#'   estimate = g / J
+#'   , n = c(30, 35)
+#'   , type = "cohensd"
+#'   , conf_level = 0.95
+#'   , null_values = 0
+#'   , xlab = "Standardized mean difference"
 #' )
 #'
 #' #========================================================================================
@@ -462,5 +505,6 @@ conf_dist <- function(
 
   res$res_frame <- res$res_frame[order(res$res_frame$values), ]
 
+  class(res) <- c("conf_dist", "list")
   invisible(res)
 }

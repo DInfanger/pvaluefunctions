@@ -1,7 +1,23 @@
 ## NEWS and changes for the pvaluefunctions package
 
+1.9.0
+-------------
+
+New features
+
+  * New function `conf_dist_model()`: creates the plots directly from models fitted with `lm()`, `glm()` or `survival::coxph()`. The estimates, standard errors and degrees of freedom no longer have to be copied by hand.
+  * New types `cohensd` and `cohensd_one`: exact confidence distributions for Cohen's d of two independent groups and of one sample or paired differences, based on the noncentral *t*-distribution. The help page of `conf_dist()` explains how to use them for Hedges' g.
+  * `counternull_frame` now also contains the two-sided *p*-value (`p_two`), the one-sided *p*-value (`p_one`) and the s-value (`s_val`) of every null value. With the equivalence bounds as null values, this also gives the *p*-value of an equivalence test (see the help page of `conf_dist()`).
+  * Printing the results now shows a short summary instead of all points of the curves. The result is still a list and can be used as before.
+
+Bug fixes
+
+  * Differences of proportions: extreme null values (*p*-values below 1e-15) now also have a counternull. Previously it was `NA`.
+
 1.8.1
 -------------
+
+This version was not released on CRAN.
 
 Bug fixes
 

@@ -49,7 +49,9 @@ The package contains R functions to create graphics of *p*-value
 functions, confidence distributions, confidence densities, or the
 [Surprisal value
 (S-value)](http://www.umsl.edu/~fraundorfp/egsurpri.html) (Greenland
-2019).
+2019). The estimates can be given directly with `conf_dist()` or taken
+from models fitted with `lm()`, `glm()` or `survival::coxph()` with
+`conf_dist_model()`.
 
 ## Installation
 
@@ -152,18 +154,18 @@ Infanger](https://udem.insel.ch/de/die-klinik-udem/details/person/detail/denis-i
     #> [1] stats     graphics  grDevices utils     datasets  methods   base     
     #> 
     #> other attached packages:
-    #> [1] pvaluefunctions_1.8.0
+    #> [1] pvaluefunctions_1.9.0
     #> 
     #> loaded via a namespace (and not attached):
-    #>  [1] vctrs_0.7.3        cli_3.6.6          knitr_1.52         rlang_1.3.0       
-    #>  [5] xfun_0.62          otel_0.3.0         generics_0.1.4     S7_1.0.0          
+    #>  [1] vctrs_0.7.4        cli_3.6.6          knitr_1.52         rlang_1.3.0       
+    #>  [5] xfun_0.64          otel_0.3.0         generics_0.1.4     S7_1.0.1          
     #>  [9] glue_1.8.1         htmltools_0.5.9    scales_1.4.0       rmarkdown_2.32    
     #> [13] grid_4.6.2         tibble_3.3.1       evaluate_1.0.5     fastmap_1.2.0     
     #> [17] yaml_2.3.12        lifecycle_1.0.5    compiler_4.6.2     dplyr_1.2.1       
-    #> [21] RColorBrewer_1.1-3 pkgconfig_2.0.3    rstudioapi_0.19.0  farver_2.1.2      
-    #> [25] digest_0.6.39      R6_2.6.1           tidyselect_1.2.1   dichromat_2.0-1   
-    #> [29] pillar_1.11.1      magrittr_2.0.5     withr_3.0.3        tools_4.6.2       
-    #> [33] gtable_0.3.6       ggplot2_4.0.4
+    #> [21] RColorBrewer_1.1-3 pkgconfig_2.0.3    farver_2.1.2       digest_0.6.39     
+    #> [25] R6_2.6.1           tidyselect_1.2.1   dichromat_2.0-1    pillar_1.11.1     
+    #> [29] magrittr_2.0.5     withr_3.0.3        tools_4.6.2        gtable_0.3.6      
+    #> [33] ggplot2_4.0.5
 
 ## License
 

@@ -42,6 +42,7 @@ assemble_cdist_frames <- function(
   if (!is.null(null_values)) {
     counternull_frame <- as.data.frame(do.call(rbind, counternull_list))
     names(counternull_frame) <- c("null_value", "counternull", "variable")
+    counternull_frame <- add_null_p_values(counternull_frame, res_frame)
   } else {
     counternull_frame <- NULL
   }
@@ -51,6 +52,22 @@ assemble_cdist_frames <- function(
     conf_frame = conf_frame,
     counternull_frame = counternull_frame
   )
+}
+
+# Read the p-values and s-values at the null values off the curves, which are
+# evaluated at every null value. Only correlations of -1 and 1 are left out:
+# their p-value is 0.
+add_null_p_values <- function(counternull_frame, res_frame) {
+  p_cols <- c("p_two", "p_one", "s_val")
+  counternull_frame[p_cols] <- rep(list(0, Inf), c(2, 1))
+  for (i in unique(counternull_frame$variable)) {
+    rows <- which(counternull_frame$variable == i)
+    curve <- res_frame[res_frame$variable == i, ]
+    at <- match(counternull_frame$null_value[rows], curve$values)
+    found <- !is.na(at)
+    counternull_frame[rows[found], p_cols] <- curve[at[found], p_cols]
+  }
+  counternull_frame
 }
 
 # Internal helper: mode of the confidence density of estimate i. The highest

@@ -49,14 +49,14 @@ The package depends on the following R packages, which are installed automatical
 
 ## Usage
 
-There is only one function needed to create the plots: `conf_dist()`. The function has the following arguments:
+The main function to create the plots is `conf_dist()`. For models fitted with `lm()`, `glm()` or `survival::coxph()`, `conf_dist_model()` takes the required numbers from the model (see [below](#models)). The function `conf_dist()` has the following arguments:
 
-* `estimate`: Numerical vector containing the estimate(s). For `propdiff`, all calculations use the rounded success counts `round(estimate * n)` divided by the corresponding sample sizes.
-* `n`: Numerical vector containing the sample size(s). Required for correlations, variances, proportions and differences between proportions. Must be equal to the number of estimates.
+* `estimate`: Numerical vector containing the estimate(s). For `propdiff`, all calculations use the rounded success counts `round(estimate * n)` divided by the corresponding sample sizes. For `cohensd`, the mean difference divided by the pooled standard deviation. For `cohensd_one`, the difference between the mean and its reference value divided by the standard deviation.
+* `n`: Numerical vector containing the sample size(s). Required for correlations, variances, proportions, differences between proportions and Cohen's d. Must be equal to the number of estimates, except for `cohensd`, which needs the sizes of both groups for every estimate (e.g. `n = c(n1, n2)`).
 * `df`: Numerical vector containing the degrees of freedom. Required for statistics based on the *t*-distribution (e.g. linear regression) and *t*-tests. Must be equal to the number of estimates.
 * `stderr`: Numerical vector containing the standard error(s) of the estimate(s). Required for statistics based on the *t*-distribution (e.g. linear regression) and the normal distribution (e.g. logistic regression). Must be equal to the number of estimates.
 * `tstat`: Numerical vector containing the *t*-statistic(s). Required for *t*-tests (means and mean differences). Must be equal to the number of estimates.
-* `type`: String indicating the type of the estimate. Must be one of the following: `ttest`, `linreg`, `gammareg`, `general_t`, `logreg`, `poisreg`, `coxreg`, `general_z`, `pearson`, `spearman`, `kendall`, `var`, `prop`, `propdiff`.
+* `type`: String indicating the type of the estimate. Must be one of the following: `ttest`, `linreg`, `gammareg`, `general_t`, `logreg`, `poisreg`, `coxreg`, `general_z`, `pearson`, `spearman`, `kendall`, `var`, `prop`, `propdiff`, `cohensd` (two independent groups), `cohensd_one` (one sample or paired data).
 * `plot_type`: String indicating the type of plot. Must be one of the following: `cdf` (confidence distribution), `pdf` (confidence density), `p_val` (*p*-value function, the default), `s_val` (Surprisal). For differences between independent proportions, only *p*-value functions and Surprisal value functions are available.
 * `n_values` (optional): Integer indicating the number of points that are used to generate the graphics. Must be a whole number of at least 2. The higher this number, the higher the computation time and resolution.
 * `est_names` (optional): String vector indicating the names of the estimate(s). Must be equal to the number of estimates (or length 1 for `propdiff`).
@@ -89,6 +89,7 @@ There is only one function needed to create the plots: `conf_dist()`. The functi
 * Linear regression, Gamma regression, general estimates with inference based on the *t*-distribution: `estimate`, `df`, `stderr`.
 * Logistic regression, Poisson regression, Cox regression, general estimates with inference based on the normal distribution: `estimate`, `stderr`.
 * Correlation coefficients (Pearson, Spearman, Kendall), proportions, difference between proportions, variances: `estimate`, `n`.
+* Cohen's d: `estimate`, `n` (sizes of both groups for `cohensd`, sample size or number of pairs for `cohensd_one`).
 
 ### Returned values
 
@@ -96,10 +97,12 @@ The main function `conf_dist()` invisibly returns a list with the following elem
 
 * `res_frame`: A data frame containing the values used to construct the plot. It contains the following variables: `values` contain the values of the effect (e.g. mean difference, odds ratio etc.), `conf_dist` the values for the confidence distribution, `conf_dens` the values for the confidence density, `p_two` the values for the two-sided *p*-value function, `p_one` the values for the one-sided *p*-value function, `s_val` the S-value (surprisal) of the two-sided *p*-values, `variable` the name of the estimate, `hypothesis` indicating the alternative hypothesis if one-sided *p*-value functions were specified and `counternull` containing the counternull values.
 * `conf_frame`: A data frame containing the confidence intervals for the specified confidence levels for all estimates.
-* `counternull_frame`: A data frame containing the counternull values for the specified null values (see Rosenthal & Rubin (1994) for more information about the counternull).
-* `point_est`: A data frame containing the point estimates for all estimates. The point estimates correspond to the mean, median or mode of the confidence density (see Xie & Singh (2013) for more information). They are computed in closed form or by numerical root-finding and integration (except for the mode of Spearman, Kendall and single-proportion confidence densities, which is read off the grid).
+* `counternull_frame`: A data frame containing the counternull values (see Rosenthal & Rubin (1994) for more information about the counternull), the two-sided *p*-values (`p_two`), the one-sided *p*-values (`p_one`, the smaller of the two) and the s-values (`s_val`) for the specified null values.
+* `point_est`: A data frame containing the point estimates for all estimates. The point estimates correspond to the mean, median or mode of the confidence density (see Xie & Singh (2013) for more information). They are computed in closed form or by numerical root-finding and integration.
 * `aucc_frame`: A data frame containing the estimated AUCC (area under the confidence curve). The AUCC is a measure of precision with higher values indicating a poorer precision compared to smaller values (see Berrar (2017)). It also provides the proportion of the AUCC that lies above the null value(s), if they are provided.
 * `plot`: A [ggplot2](https://ggplot2.tidyverse.org/) plot object (only returned if the option `plot = TRUE` was specified).
+
+Printing the result shows a summary of these elements without the points of the curves.
 
 ## Examples
 
@@ -427,6 +430,106 @@ res <- conf_dist(
 
 ```
 
+### Cohen's d
+
+The confidence distribution of Cohen's d for two independent groups is based on the noncentral *t*-distribution (Cumming & Finch 2001). The estimate is the mean difference divided by the pooled standard deviation. The argument `n` contains the sizes of both groups.
+
+```{r cohensd, message = FALSE, warning = FALSE, fig.width = 9, fig.height = 7, out.width = "80%", fig.align='center', dev = "png", dpi = 200}
+groups <- split(sleep$extra, sleep$group)
+n <- lengths(groups)
+sd_pooled <- sqrt(sum((n - 1) * sapply(groups, var)) / (sum(n) - 2))
+d <- (mean(groups[[2]]) - mean(groups[[1]])) / sd_pooled
+
+res <- conf_dist(
+  estimate = d
+  , n = n
+  , type = "cohensd"
+  , est_names = "Group 2 vs. 1"
+  , conf_level = c(0.95, 0.90, 0.80)
+  , null_values = c(0)
+  , xlab = "Cohen's d"
+  , plot_counternull = TRUE
+)
+
+# Print a summary with the p-value, s-value and counternull of the null value
+res
+```
+
+#### One sample or paired data
+
+For one sample, use `type = "cohensd_one"`. The estimate is the difference between the mean and its reference value, divided by the standard deviation. This also works for paired data if the mean of the differences is divided by their standard deviation (often called d~z~). Versions that divide by the standard deviation of the measurements (e.g. d~av~) have a different distribution and are not supported. The `sleep` data are in fact paired:
+
+```{r cohensd_one}
+change <- groups[[2]] - groups[[1]]
+
+conf_dist(
+  estimate = mean(change)/sd(change)
+  , n = length(change) # Number of pairs
+  , type = "cohensd_one"
+  , conf_level = 0.95
+  , null_values = 0
+  , plot = FALSE
+)$conf_frame
+```
+
+#### Hedges' g
+
+Hedges' g is Cohen's d multiplied by a correction factor $J$ for small samples (Hedges 1981). Both estimate the same standardized mean difference and lead to the same *p*-value function. If only g is known, it can be converted back to d. The degrees of freedom are $n_1 + n_2 - 2$ for two groups and $n - 1$ for one sample.
+
+```{r hedgesg}
+g <- 0.494
+n <- c(30, 35)
+
+df <- sum(n) - 2
+J <- exp(lgamma(df/2) - lgamma((df - 1)/2))/sqrt(df/2)
+
+conf_dist(
+  estimate = g/J
+  , n = n
+  , type = "cohensd"
+  , conf_level = 0.95
+  , null_values = 0
+  , plot = FALSE
+)$conf_frame
+```
+
+If g was calculated with the common approximation $J = 1 - 3/(4 \cdot df - 1)$, use that instead. Note that the *p*-value function has its peak close to d and not at g.
+
+### Coefficients of a fitted model {#models}
+
+`conf_dist_model()` takes the estimates, standard errors and degrees of freedom from a model fitted with `lm()`, `glm()` or `survival::coxph()`. The coefficients are selected with `parm`. By default, all but the intercept are used. All other arguments are the same as for `conf_dist()`.
+
+```{r model, message = FALSE, warning = FALSE, fig.width = 9, fig.height = 7, out.width = "80%", fig.align='center', dev = "png", dpi = 200}
+mod <- glm(am ~ wt, family = binomial, data = mtcars)
+
+res <- conf_dist_model(
+  mod
+  , parm = "wt"
+  , conf_level = c(0.95, 0.90, 0.80)
+  , null_values = c(log(1)) # null value on the log-odds scale
+  , trans = "exp"
+  , xlab = "Odds Ratio (weight in 1000 lbs)"
+)
+res
+```
+
+### Equivalence tests
+
+The *p*-values of the null values can be used for an equivalence test with two one-sided tests (TOST). The null values are the equivalence bounds. If the estimate lies between them, the *p*-value of the equivalence test is the larger of the two one-sided *p*-values. If it does not, the data do not support equivalence.
+
+```{r equivalence}
+res <- conf_dist(
+  estimate = 0.1
+  , df = 58
+  , stderr = 0.2
+  , type = "general_t"
+  , null_values = c(-0.5, 0.5)
+  , plot = FALSE
+)
+
+max(res$counternull_frame$p_one)
+```
+
 ### Confidence density of a variance estimate from a normal distribution
 
 The confidence density of a variance estimate is skewed. This means that the mean, mode and median of the confidence density will not be identical, in general.
@@ -587,9 +690,13 @@ Bender R, Berg G, Zeeb H. (2005): Tutorial: using confidence curves in medical r
 
 Berrar D (2017): Confidence Curves: an alternative to null hypothesis significance testing for the comparison of classifiers. *Mach Learn* 106:911-949.
 
+Cumming G, Finch S. (2001): A primer on the understanding, use, and calculation of confidence intervals that are based on central and noncentral distributions. *Educ Psychol Meas.* 61(4): 532-574.
+
 Fraser  D. A. S. (2019): The *p*-value function and statistical inference. *Am Stat,* 73:sup1, 135-147.
 
 Greenland S (2019): Valid *P*-Values Behave Exactly as They Should: Some Misleading Criticisms of *P*-Values and Their Resolution with *S*-Values. *Am Stat,* 73sup1, 106-114.
+
+Hedges LV. (1981): Distribution theory for Glass's estimator of effect size and related estimators. *J Educ Stat.* 6(2): 107-128.
 
 Infanger D, Schmidt-Trucksäss A. (2019): *P* value functions: An underused method to present research results and to promote quantitative reasoning. *Stat Med,* 38, 4189-4197. doi: 10.1002/sim.8293.
 

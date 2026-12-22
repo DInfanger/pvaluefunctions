@@ -16,8 +16,12 @@ wilson_ci <- function(estimate, n, conf_level) {
   c(lower, upper)
 }
 
-wilson_cicc <- function(estimate, n, conf_level) {
-  z <- qnorm((1 - conf_level) / 2, lower.tail = FALSE)
+# The z-score can be given directly for p-values that are too small for
+# `conf_level` to differ from 1.
+wilson_cicc <- function(
+  estimate, n, conf_level,
+  z = qnorm((1 - conf_level) / 2, lower.tail = FALSE)
+) {
   x <- round(estimate * n) # To get number of successes/failures
   p <- x / n # Proportion consistent with rounded success count
   p_compl <- 1 - p
@@ -55,11 +59,14 @@ wilson_cicc <- function(estimate, n, conf_level) {
   c(lower, upper)
 }
 
-wilson_cicc_diff <- function(estimate, n, conf_level) {
+wilson_cicc_diff <- function(
+  estimate, n, conf_level,
+  z = qnorm((1 - conf_level) / 2, lower.tail = FALSE)
+) {
   est_diff <- (estimate[1] - estimate[2])
 
-  res1 <- wilson_cicc(estimate = estimate[1], n = n[1], conf_level = conf_level)
-  res2 <- wilson_cicc(estimate = estimate[2], n = n[2], conf_level = conf_level)
+  res1 <- wilson_cicc(estimate = estimate[1], n = n[1], z = z)
+  res2 <- wilson_cicc(estimate = estimate[2], n = n[2], z = z)
 
   l1 <- res1[1]
   u1 <- res1[2]
@@ -241,7 +248,8 @@ cdist_propdiff <- function(
   # Its ends belong to the curve: a missing p-value there would cut off the tip.
   n_gap <- 100L
   gap <- wilson_cicc_diff(estimate, n, conf_level = eps)
-  outer_limits <- wilson_cicc_diff(estimate, n, conf_level = 1 - eps)
+  z_max <- 1e7
+  outer_limits <- wilson_cicc_diff(estimate, n, z = z_max)
   gap_values <- seq(gap[1], gap[2], length.out = n_gap + 2L)[-c(1L, n_gap + 2L)]
   values <- c(x_calc[1, ], x_calc[2, ], gap_values)
   p_two <- c(1 - conf_levels, 1 - conf_levels, rep(NA, n_gap))
@@ -273,45 +281,44 @@ cdist_propdiff <- function(
     )
   }
 
-  # Counternulls: find the confidence level at which one limit equals the
-  # null value; the counternull is then the other limit. Null values outside
-  # of the computed range, inside the gap, or when the opposite branch is
-  # collapsed onto the boundary (-1 or 1) have no counternull.
+  # P-values at the null values and counternulls: find the z-score at which one
+  # limit equals the null value; the counternull is then the other limit. The
+  # curve has no p-value inside the gap. Null values beyond every possible limit
+  # have a p-value of 0. Neither of them has a counternull, and nor do null
+  # values whose opposite branch is collapsed onto the boundary (-1 or 1).
+  # Returns the counternull and the log of the two-sided p-value.
 
-  counternull_of <- function(null_value) {
-    absent <- c(NA_real_, NA_real_)
-    if (
-      null_value > max(values) ||
-        null_value < min(values) ||
-        (null_value >= gap[1] && null_value <= gap[2])
-    ) {
-      return(absent)
+  null_point <- function(null_value) {
+    if (null_value > gap[1] && null_value < gap[2]) {
+      return(c(NA_real_, NA_real_))
     }
+    if (null_value %in% gap) return(c(NA_real_, 0))
 
     side <- if (null_value > est_diff) 2L else 1L
     other_side <- 3L - side
+    if (null_value <= outer_limits[1] || null_value >= outer_limits[2]) {
+      return(c(NA_real_, -Inf))
+    }
 
-    # If the opposite branch is constant (e.g. estimate = c(1, 0) where the
-    # upper limit is always 1), no counternull exists on that side.
-    if (gap[other_side] == outer_limits[other_side]) return(absent)
-
-    null_conf <- uniroot(
-      function(conf) {
-        wilson_cicc_diff(estimate, n, conf_level = conf)[side] - null_value
-      },
-      lower = eps,
-      upper = 1 - eps,
+    z <- uniroot(
+      function(z) wilson_cicc_diff(estimate, n, z = z)[side] - null_value,
+      lower = 0,
+      upper = z_max,
       tol = 1e-12
     )$root
 
-    # Keep the height from the inversion for exact marker placement.
-    cn <- wilson_cicc_diff(estimate, n, conf_level = null_conf)[other_side]
-    c(cn, 1 - null_conf)
+    # If the opposite branch is constant (e.g. estimate = c(1, 0) where the
+    # upper limit is always 1), no counternull exists on that side.
+    collapsed <- gap[other_side] == outer_limits[other_side]
+    c(
+      if (collapsed) NA_real_ else wilson_cicc_diff(estimate, n, z = z)[other_side],
+      log(2) + pnorm(-z, log.p = TRUE)
+    )
   }
 
   counternull_list <- list()
   if (!is.null(null_values)) {
-    points <- vapply(null_values, counternull_of, double(2L))
+    points <- vapply(null_values, null_point, double(2L))
     counternull_list[[1]] <- cdist_counternull_matrix(
       null_values, points[1, ], 1
     )
@@ -326,6 +333,12 @@ cdist_propdiff <- function(
     conf_level = conf_level,
     null_values = null_values
   )
+  if (!is.null(null_values)) {
+    log_p <- points[2, ]
+    frames$counternull_frame$p_two <- exp(log_p)
+    frames$counternull_frame$p_one <- exp(log_p) / 2
+    frames$counternull_frame$s_val <- -log_p / log(2)
+  }
 
   c(frames, list(point_est = empty_point_est_frame(1)))
 }
@@ -335,6 +348,7 @@ add_difference_points <- function(curve, points) {
   x <- points[1, ]
   keep <- is.finite(x) & !duplicated(x) & !x %in% curve[, 1]
   if (!any(keep)) return(curve)
-  p <- points[2, keep]
-  rbind(curve, cbind(x[keep], NA, NA, p, p / 2, 1, -log2(p), 0))
+  log_p <- points[2, keep]
+  p <- exp(log_p)
+  rbind(curve, cbind(x[keep], NA, NA, p, p / 2, 1, -log_p / log(2), 0))
 }

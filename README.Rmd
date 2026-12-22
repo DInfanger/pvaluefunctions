@@ -35,7 +35,7 @@ The code and instructions to reproduce all graphics in our paper can be found in
 
 ## Overview
 
-This is the repository for the R-package [`pvaluefunctions`](https://cran.r-project.org/package=pvaluefunctions). The package contains R functions to create graphics of *p*-value functions, confidence distributions, confidence densities, or the [Surprisal value (S-value)](http://www.umsl.edu/~fraundorfp/egsurpri.html) (Greenland 2019).
+This is the repository for the R-package [`pvaluefunctions`](https://cran.r-project.org/package=pvaluefunctions). The package contains R functions to create graphics of *p*-value functions, confidence distributions, confidence densities, or the [Surprisal value (S-value)](http://www.umsl.edu/~fraundorfp/egsurpri.html) (Greenland 2019). The estimates can be given directly with `conf_dist()` or taken from models fitted with `lm()`, `glm()` or `survival::coxph()` with `conf_dist_model()`.
 
 ## Installation
 

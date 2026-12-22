@@ -26,7 +26,7 @@ test_that("the returned list has the documented components", {
   expect_named(res$conf_frame, c("conf_level", "lwr", "upr", "variable"))
   expect_named(
     res$counternull_frame,
-    c("null_value", "counternull", "variable")
+    c("null_value", "counternull", "variable", "p_two", "p_one", "s_val")
   )
   expect_named(res$point_est, c("est_mean", "est_median", "est_mode", "variable"))
   expect_named(res$aucc_frame, c("variable", "aucc", "null", "p_above_null"))

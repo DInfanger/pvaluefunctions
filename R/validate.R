@@ -9,7 +9,10 @@ t_types <- c("ttest", "linreg", "gammareg", "general_t")
 z_types <- c("logreg", "poisreg", "coxreg", "general_z")
 
 corr_types <- c("pearson", "spearman", "kendall")
-valid_types <- c(t_types, z_types, corr_types, "var", "prop", "propdiff")
+cohensd_types <- c("cohensd", "cohensd_one")
+valid_types <- c(
+  t_types, z_types, corr_types, "var", "prop", "propdiff", cohensd_types
+)
 
 # Scalar TRUE or FALSE
 check_flag <- function(
@@ -190,6 +193,7 @@ validate_args <- function(
 
   if (type == "ttest") check_tstat(estimate, tstat, call)
   if (type == "var") check_variance(estimate, n, call)
+  if (type %in% cohensd_types) check_group_sizes(type, estimate, n, call)
   if (type %in% c("prop", "propdiff")) {
     check_proportions(type, estimate, n, plot_type, call)
   }
@@ -348,9 +352,9 @@ check_required <- function(type, n, df, stderr, tstat, call) {
     )
   }
 
-  if (type %in% c(corr_types, "prop") && is.null(n)) {
+  if (type %in% c(corr_types, "prop", cohensd_types) && is.null(n)) {
     cli::cli_abort(
-      "Please provide the sample size for correlations and proportions.",
+      "Please provide the sample size for correlations, proportions and Cohen's d.",
       call = call
     )
   }
@@ -412,7 +416,7 @@ check_lengths <- function(type, estimate, n, df, stderr, tstat, call) {
 
   if (
     type %in%
-      c(corr_types, "var", "prop") &&
+      c(corr_types, "var", "prop", "cohensd_one") &&
       !same_length(n, estimate)
   ) {
     cli::cli_abort(
@@ -426,6 +430,25 @@ check_lengths <- function(type, estimate, n, df, stderr, tstat, call) {
       "Please provide exactly two estimates and two sample sizes (n) for a difference in proportions.",
       call = call
     )
+  }
+}
+
+# Two independent groups need two sizes per estimate: n = c(n1, n2) or
+# c(n1, n2, n1, n2, ...).
+check_group_sizes <- function(type, estimate, n, call) {
+  if (type == "cohensd" && length(n) != 2L * length(estimate)) {
+    cli::cli_abort(
+      c(
+        "Please provide the sizes of both groups for every Cohen's d.",
+        x = "You supplied {length(estimate)} estimate{?s} and {length(n)} sample size{?s}.",
+        i = "Use {.code n = c(n1, n2)} for one and {.code n = c(n1, n2, n1, n2)} for two estimates.",
+        i = "For one sample or paired data, use {.code type = \"cohensd_one\"}."
+      ),
+      call = call
+    )
+  }
+  if (any(n < 2)) {
+    cli::cli_abort("Sample sizes for Cohen's d must be at least 2.", call = call)
   }
 }
 
