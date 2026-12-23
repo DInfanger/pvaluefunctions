@@ -51,7 +51,9 @@ functions, confidence distributions, confidence densities, or the
 (S-value)](http://www.umsl.edu/~fraundorfp/egsurpri.html) (Greenland
 2019). The estimates can be given directly with `conf_dist()` or taken
 from models fitted with `lm()`, `glm()` or `survival::coxph()` with
-`conf_dist_model()`.
+`conf_dist_model()`. The functions `conf_dist_rateratio()` (ratio of two
+Poisson rates, also pooled over studies) and `conf_dist_releffect()`
+(Mann-Whitney effect) calculate the curves from the data.
 
 ## Installation
 
@@ -82,6 +84,30 @@ For more examples and code, see the
 
 <img src="man/figures/README-benderfig1-1.png" alt="" width="70%" style="display: block; margin: auto auto auto 0;" />
 
+The pooled rate ratio of six studies without a normal approximation. The
+data are the deaths in trials on lidocaine after a heart attack (Cunen &
+Hjort 2015; Hine et al. 1989):
+
+``` r
+deaths <- cbind(lidocaine = c(2, 4, 6, 7, 7, 11), control = c(1, 4, 4, 5, 3, 4))
+patients <- cbind(c(39, 44, 107, 103, 110, 154), c(43, 44, 110, 100, 106, 146))
+
+res <- conf_dist_rateratio(
+  events = deaths
+  , exposure = patients
+  , pool = "add"
+  , est_names = c(paste("Study", 1:6), "Pooled")
+  , conf_level = 0.95
+  , null_values = 1
+  , together = TRUE
+  , xlab = "Rate ratio (lidocaine vs. control)"
+  , xlim = c(0.2, 8)
+  , x_scale = "logarithm"
+)
+```
+
+<img src="man/figures/README-rateratio-1.png" alt="" width="70%" style="display: block; margin: auto auto auto 0;" />
+
 ## References
 
 Bender R, Berg G, Zeeb H. (2005): Tutorial: using confidence curves in
@@ -91,12 +117,22 @@ Berrar D (2017): Confidence Curves: an alternative to null hypothesis
 significance testing for the comparison of classifiers. *Mach Learn.*
 106:911-949.
 
+Cunen C, Hjort NL. (2015): Optimal inference via confidence
+distributions for two-by-two tables modelled as Poisson pairs: fixed and
+random effects. *Proceedings of the 60th World Statistics Congress of
+the ISI.* doi: 10.48550/arXiv.2602.18087.
+
 Fraser D. A. S. (2019): The *p*-value function and statistical
 inference. *Am Stat.* 73:sup1, 135-147.
 
 Greenland S (2019): Valid *P*-Values Behave Exactly as They Should: Some
 Misleading Criticisms of *P*-Values and Their Resolution with
 *S*-Values. *Am Stat.* 73sup1, 106-114.
+
+Hine LK, Laird N, Hewitt P, Chalmers TC. (1989): Meta-analytic evidence
+against prophylactic use of lidocaine in acute myocardial infarction.
+*Arch Intern Med.* 149(12): 2694-2698. doi:
+10.1001/archinte.1989.00390120056011.
 
 Infanger D, Schmidt-Trucksäss A. (2019): *P* value functions: An
 underused method to present research results and to promote quantitative
@@ -159,7 +195,7 @@ Infanger](https://udem.insel.ch/de/die-klinik-udem/details/person/detail/denis-i
     #> loaded via a namespace (and not attached):
     #>  [1] vctrs_0.7.4        cli_3.6.6          knitr_1.52         rlang_1.3.0       
     #>  [5] xfun_0.64          otel_0.3.0         generics_0.1.4     S7_1.0.1          
-    #>  [9] glue_1.8.1         htmltools_0.5.9    scales_1.4.0       rmarkdown_2.32    
+    #>  [9] glue_1.8.1         htmltools_0.5.9    scales_1.4.0       rmarkdown_2.33    
     #> [13] grid_4.6.2         tibble_3.3.1       evaluate_1.0.5     fastmap_1.2.0     
     #> [17] yaml_2.3.12        lifecycle_1.0.5    compiler_4.6.2     dplyr_1.2.1       
     #> [21] RColorBrewer_1.1-3 pkgconfig_2.0.3    farver_2.1.2       digest_0.6.39     

@@ -14,6 +14,18 @@ valid_types <- c(
   t_types, z_types, corr_types, "var", "prop", "propdiff", cohensd_types
 )
 
+# Arguments of conf_dist() that a function derives from its own input
+check_fixed_args <- function(args, source, call = rlang::caller_env()) {
+  fixed <- c("estimate", "stderr", "df", "n", "tstat", "type")
+  given <- intersect(names(args), fixed)
+  if (length(given) > 0L) {
+    cli::cli_abort(
+      "{.arg {given}} {?is/are} taken from {source} and cannot be given.",
+      call = call
+    )
+  }
+}
+
 # Scalar TRUE or FALSE
 check_flag <- function(
   x,
@@ -169,10 +181,11 @@ validate_args <- function(
   plot_counternull,
   inverted,
   plot,
+  bounds = NULL,
   call = rlang::caller_env()
 ) {
   check_estimate(estimate, type, call)
-  type <- tolower(type)
+  if (!is_curve_type(type)) type <- tolower(type)
   check_flag(log_yaxis, call = call)
   check_flag(together, call = call)
   check_flag(plot_legend, call = call)
@@ -185,6 +198,12 @@ validate_args <- function(
   check_levels(conf_level, null_values, call)
   check_axes(xlab, xlim, call)
   check_colour(col, call)
+  check_bounds(bounds, type, null_values, plot_type, alternative, call)
+  if (is_curve_type(type)) {
+    # The data were validated by the function that created the type
+    check_layout(type, estimate, est_names, together, nrow, ncol, call)
+    return(invisible(NULL))
+  }
   check_required(type, n, df, stderr, tstat, call)
   check_inputs(type, n, df, stderr, tstat, call)
   check_lengths(type, estimate, n, df, stderr, tstat, call)
@@ -212,9 +231,10 @@ check_estimate <- function(estimate, type, call) {
   }
 
   if (
-    !is.character(type) ||
-      length(type) != 1L ||
-      !tolower(type) %in% valid_types
+    !is_curve_type(type) &&
+      (!is.character(type) ||
+        length(type) != 1L ||
+        !tolower(type) %in% valid_types)
   ) {
     cli::cli_abort(
       c(
@@ -313,6 +333,44 @@ check_axes <- function(xlab, xlim, call) {
     if (xlim[1] == xlim[2]) {
       cli::cli_abort("The two x-axis limits (xlim) must differ.", call = call)
     }
+  }
+}
+
+# One known bound of the parameter for estimates with a normal distribution
+check_bounds <- function(bounds, type, null_values, plot_type, alternative, call) {
+  if (is.null(bounds)) return(invisible(NULL))
+  if (!type %in% z_types) {
+    cli::cli_abort(
+      "{.arg bounds} can only be used with {.arg type} {.val {z_types}}.",
+      call = call
+    )
+  }
+  if (
+    !is.numeric(bounds) || length(bounds) != 2L || anyNA(bounds) ||
+      sum(is.finite(bounds)) != 1L || bounds[1] >= bounds[2]
+  ) {
+    cli::cli_abort(
+      c(
+        "{.arg bounds} must contain the lower and upper bound of the parameter.",
+        i = "Exactly one of them must be finite, e.g. {.code c(0, Inf)} or {.code c(-Inf, 0)}."
+      ),
+      call = call
+    )
+  }
+  if (any(null_values < bounds[1] | null_values > bounds[2])) {
+    cli::cli_abort("Null values must lie within {.arg bounds}.", call = call)
+  }
+  if (!plot_type %in% c("p_val", "s_val")) {
+    cli::cli_abort(
+      "Only {.val p_val} and {.val s_val} are available with {.arg bounds} because there is no confidence distribution.",
+      call = call
+    )
+  }
+  if (alternative == "one_sided") {
+    cli::cli_abort(
+      "{.arg bounds} can only be used with {.code alternative = \"two_sided\"}.",
+      call = call
+    )
   }
 }
 

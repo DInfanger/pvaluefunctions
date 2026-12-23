@@ -47,18 +47,31 @@ resolve_x_scale <- function(x_scale, trans) {
   x_scale
 }
 
+# Curves whose data do not fit the arguments of conf_dist(). The exported
+# functions for these data validate them and pass this object as the type. `fun`
+# is called with the common options and the list `data`.
+curve_type <- function(name, fun, data) {
+  structure(name, fun = fun, data = data, class = "curve_type")
+}
+
+is_curve_type <- function(type) inherits(type, "curve_type")
+
 # Select a distribution and pass only the family-specific arguments it uses.
 # The common options include the grid resolution and exact marker request.
 calculate_curves <- function(
   type, estimate, n, df, stderr, n_values, conf_level, null_values,
-  alternative, markers
+  alternative, markers, bounds = NULL
 ) {
   args <- list(
     estimate = estimate, n_values = n_values, conf_level = conf_level,
     null_values = null_values, alternative = alternative, markers = markers
   )
+  if (is_curve_type(type)) {
+    return(do.call(attr(type, "fun"), c(args, attr(type, "data"))))
+  }
   if (type %in% c(t_types, z_types)) {
     args$stderr <- stderr
+    if (!is.null(bounds)) return(do.call(cdist_bounded, c(args, list(bounds = bounds))))
     if (type %in% t_types) args$df <- df
     return(do.call(cdist_location_scale, args))
   }
@@ -85,7 +98,8 @@ calculate_curves <- function(
 }
 
 # Return an integrator for estimate i and nulls h, or NULL for grid integration.
-full_area_function <- function(type, estimate, stderr, df, n) {
+full_area_function <- function(type, estimate, stderr, df, n, bounds = NULL) {
+  if (!is.null(bounds)) return(NULL)
   if (type == "var") {
     return(function(i, h) variance_area(estimate[i], n[i] - 1, h))
   }

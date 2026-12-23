@@ -5,7 +5,8 @@
 #' and the plot are not printed, but they are available as `x$res_frame` and
 #' `x$plot`.
 #'
-#' @param x The result of [conf_dist()] or [conf_dist_model()].
+#' @param x The result of [conf_dist()], [conf_dist_model()],
+#'   [conf_dist_rateratio()] or [conf_dist_releffect()].
 #' @param digits Number of significant digits.
 #' @param ... Ignored.
 #' @return `x`, invisibly.

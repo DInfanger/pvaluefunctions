@@ -7,7 +7,8 @@
 \method{print}{conf_dist}(x, digits = 4, ...)
 }
 \arguments{
-\item{x}{The result of \code{\link[=conf_dist]{conf_dist()}} or \code{\link[=conf_dist_model]{conf_dist_model()}}.}
+\item{x}{The result of \code{\link[=conf_dist]{conf_dist()}}, \code{\link[=conf_dist_model]{conf_dist_model()}},
+\code{\link[=conf_dist_rateratio]{conf_dist_rateratio()}} or \code{\link[=conf_dist_releffect]{conf_dist_releffect()}}.}
 
 \item{digits}{Number of significant digits.}
 

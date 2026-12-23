@@ -54,11 +54,7 @@
 #' conf_dist_model(mod, conf_level = 0.95, null_values = 0, trans = "exp")
 #' @export
 conf_dist_model <- function(model, parm = NULL, ...) {
-  fixed <- c("estimate", "stderr", "df", "n", "tstat", "type")
-  given <- intersect(names(list(...)), fixed)
-  if (length(given) > 0L) {
-    cli::cli_abort("{.arg {given}} {?is/are} taken from the model and cannot be given.")
-  }
+  check_fixed_args(list(...), "the model")
 
   estimates <- model_estimates(model)
   rows <- select_coefficients(rownames(estimates), names(stats::coef(model)), parm)
