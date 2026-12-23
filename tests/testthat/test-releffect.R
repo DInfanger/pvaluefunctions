@@ -152,6 +152,29 @@ test_that("the smallest groups and nearly separated large groups work", {
   }
 })
 
+test_that("extreme C2 counternulls retain their score scale", {
+  n <- 50000L
+  x <- c(seq_len(n - 1L), n + 1.5)
+  y <- n + seq_len(n)
+  # One of n^2 pairs is in the opposite order. At a null of 0.5, the
+  # counternull's odds are the square of the observed odds, 1 / (n^2 - 1).
+  expected <- 1 / (1 + (n^2 - 1)^2)
+
+  res <- re(
+    y, x, plot_type = "s_val", null_values = 0.5,
+    plot_counternull = TRUE
+  )
+  expect_equal(res$counternull_frame$counternull / expected, 1)
+  expect_true(is.finite(res$counternull_frame$s_val))
+  marker <- res$res_frame[!is.na(res$res_frame$counternull), ]
+  expect_true(all(is.finite(marker$conf_dens)))
+  expect_equal(marker$values, res$counternull_frame$counternull)
+  expect_equal(marker$counternull, res$counternull_frame$s_val)
+
+  swapped <- re(x, y, null_values = 0.5)
+  expect_true(is.na(swapped$counternull_frame$counternull))
+})
+
 test_that("all plot types and both alternatives can be drawn", {
   grDevices::pdf(NULL)
   on.exit(grDevices::dev.off(), add = TRUE)

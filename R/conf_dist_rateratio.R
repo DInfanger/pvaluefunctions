@@ -39,14 +39,16 @@
 #'   contribute to the pooled curve.
 #' @param ... Further arguments for [conf_dist()], for example `conf_level`,
 #'   `null_values`, `est_names`, `x_scale` or `plot_type`. Null values and
-#'   `xlim` refer to the rate ratio, so that the null value for equal rates is
-#'   1. The arguments `estimate`, `stderr`, `df`, `n`, `tstat` and `type` cannot
+#'   `xlim` refer to the rate ratio. Use `null_values = 1` for equal rates.
+#'   The arguments `estimate`, `stderr`, `df`, `n`, `tstat` and `type` cannot
 #'   be given.
 #' @return The same as [conf_dist()]. The estimates are named after the rows of
 #'   `events`, if they have names, and the pooled estimate is called "Pooled".
 #'   The median of the confidence distribution is usually close to, but not the
 #'   same as the ratio of the observed rates. The mean and the AUCC are `NA` if
 #'   there is only one event in the second group because they do not exist.
+#'   If numerical integration fails for a pooled curve, the function issues
+#'   a warning and returns `NA` for that mean.
 #' @seealso [conf_dist()], and [conf_dist_model()] for rate ratios from a
 #'   Poisson regression.
 #' @references Cunen C, Hjort NL. Optimal inference via confidence distributions

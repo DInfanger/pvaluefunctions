@@ -186,15 +186,64 @@ rateratio_mode <- function(x, model) {
 # The mean is the integral of the upper tail over the rate ratio. It does not
 # exist if there is only one event in the reference group.
 rateratio_mean <- function(model) {
-  if (sum(model$z) - model$b < 2) return(NA_real_)
-  f <- function(phi) exp(rateratio_curve(phi, model)$upper + phi)
-  p <- plogis(log(model$r) + model$phi0)
-  width <- 10 / sqrt(sum(model$z * p * (1 - p)))
-  breaks <- model$phi0 + c(-width - 40, -width, 0, width)
-  parts <- vapply(1:3, function(k) {
-    integrate(f, breaks[k], breaks[k + 1], rel.tol = 1e-10)$value
+  reference <- sum(model$z) - model$b
+  if (reference < 2) return(NA_real_)
+
+  tryCatch({
+    if (all(model$r == model$r[1])) {
+      # Equal exposure ratios reduce the sum to a single binomial. The mid-p
+      # distribution averages two beta distributions in probability, mapped to
+      # odds and divided by the exposure ratio. Zero numerator events give a
+      # point mass at zero in the first component.
+      mean_odds <- (model$b / reference + (model$b + 1) / (reference - 1)) / 2
+      result <- mean_odds / model$r[1]
+    } else {
+      result <- rateratio_pooled_mean(model)
+    }
+    if (!is.finite(result) || result <= 0) {
+      stop("The mean is outside the numeric range.", call. = FALSE)
+    }
+    result
+  }, error = function(err) {
+    warning(
+      "Could not calculate the rate ratio mean. ", conditionMessage(err),
+      call. = FALSE
+    )
+    NA_real_
+  })
+}
+
+# Integrate the model's upper tail on the log scale and return its mean on the
+# original rate ratio scale. The Jacobian adds phi to the log upper tail.
+rateratio_pooled_mean <- function(model) {
+  log_integrand <- function(phi) rateratio_curve(phi, model)$upper + phi
+
+  # Below the lower endpoint, the integral is bounded by exp(lower). At the
+  # upper endpoint, all studies are far into their right tails, where the
+  # integrand decays at least exponentially because there are two or more
+  # reference events.
+  log_exposure <- log(model$r)
+  lower <- model$phi0 - 40
+  upper <- max(model$phi0, -log_exposure) + log(sum(model$z)) + 40
+  regular_breaks <- seq(lower, upper, length.out = ceiling((upper - lower) / 8) + 1)
+
+  # Resolve narrow transitions near the estimate. Regular breaks also cover
+  # distant contributions when exposure ratios differ by orders of magnitude.
+  log_odds <- log_exposure + model$phi0
+  information <- sum(model$z * plogis(log_odds) * plogis(-log_odds))
+  width <- min(8, 10 / sqrt(information))
+  local_breaks <- model$phi0 + c(-width, 0, width)
+  breaks <- sort(unique(c(regular_breaks, local_breaks)))
+
+  # Keep quadrature on a comparable scale across different exposure units.
+  log_scale <- max(log_integrand(breaks))
+  integrand <- function(phi) exp(log_integrand(phi) - log_scale)
+  parts <- vapply(seq_len(length(breaks) - 1L), function(i) {
+    integrate(
+      integrand, breaks[i], breaks[i + 1L], rel.tol = 1e-9, abs.tol = 1e-11
+    )$value
   }, numeric(1))
-  sum(parts) + integrate(f, breaks[4], Inf, rel.tol = 1e-8, abs.tol = 0)$value
+  exp(log(sum(parts)) + log_scale)
 }
 
 cdist_rateratio <- function(
