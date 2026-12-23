@@ -41,6 +41,7 @@
 #' @param inverted Logical. Indicating the orientation of the y-axis for the \emph{P}-value function (\code{p_val}), S-value function (\code{s_val}) and the confidence distribution (\code{cdf}). By default (i.e. \code{inverted = FALSE}) small \emph{P}-values are plotted at the bottom and large ones at the top so that the cusp of the \emph{P}-value function is at the top. By setting \code{inverted = TRUE}, the y-axis is inverted. Ignored for confidence densities.
 #' @param x_scale String indicating the scaling of the x-axis. The default is to scale the x-axis logarithmically if the transformation specified in \code{trans} is "exp" (exponential) and linearly otherwise. The option \code{linear} (can be abbreviated) forces a linear scaling and the option \code{logarithm} (can be abbreviated) forces a logarithmic scaling, regardless what has been specified in \code{trans}. A logarithmic x-axis requires positive x limits.
 #' @param plot Logical. Should a plot be created (\code{TRUE}, the default) or not (\code{FALSE}). \code{FALSE} can be useful if users want to create their own plots using the returned data from the function. If \code{FALSE}, no ggplot2 object is returned.
+#' @param bounds (optional) Numerical vector of length 2 with the lowest and highest possible value of the parameter on the \emph{untransformed} scale, of which exactly one must be finite, e.g. `c(0, Inf)` for a variance component that was estimated without constraints. Only for `logreg`, `poisreg`, `coxreg` and `general_z` (see the section on bounded parameters).
 
 #' @return \code{conf_dist} invisibly returns a list with the following elements:
 #'   * `res_frame`: A data frame with the parameter values (e.g. mean differences, odds ratios etc.), \emph{p}-values (one- and two-sided), s-values, confidence distributions and densities, variable names and type of hypothesis. If \code{plot_counternull = TRUE}, \code{null_values} is specified and \code{plot_type} is \code{"p_val"} or \code{"s_val"}, it also contains the counternulls to plot.
@@ -55,9 +56,15 @@
 #' Use `type = "cohensd_one"` if the mean of the paired differences was divided by the standard deviation of these differences (often called d_z), with the number of pairs as `n`. Versions that divide by the standard deviation of the measurements (e.g. d_av) have a different distribution and are not supported.
 #' @section Hedges' g:
 #' Hedges' g is Cohen's d multiplied by a correction factor J for small samples (Hedges 1981). Both estimate the same standardized mean difference and lead to the same \emph{p}-value function. If only g is known, convert it back with `d = g / J` and use `cohensd` or `cohensd_one`. The factor depends on the degrees of freedom `df`, which are `n1 + n2 - 2` for two groups and `n - 1` for one sample: `J <- exp(lgamma(df / 2) - lgamma((df - 1) / 2)) / sqrt(df / 2)`. If g was calculated with the approximation `J = 1 - 3 / (4 * df - 1)`, use that instead. The \emph{p}-value function has its peak close to d and not at g.
+#' @section Bounded parameters:
+#' If a parameter cannot be smaller (or larger) than a known value, `bounds` gives \emph{p}-values and confidence intervals that take this into account. They are based on the likelihood ratio test with its exact distribution for a normally distributed estimate (Wu & Neale 2012; Reiersrud et al. 2026). The \emph{p}-value functions are identical to the usual ones for parameter values that are further from the bound than half of the distance between the estimate and the bound. The intervals are never empty and keep their nominal coverage.
+#'
+#' `estimate` and `stderr` must come from an analysis without the constraint, so that the estimate can lie beyond the bound. In this case, the curve has its peak at the bound and drops there from 1 to a lower \emph{p}-value, which is at least 0.5. The lower and the upper limit are then both equal to the bound for low confidence levels.
+#'
+#' There is no confidence distribution for these curves. Only the plot types `p_val` and `s_val` and two-sided alternatives are available, and `conf_dist`, `conf_dens`, `p_one` and the point estimates are missing (`NA`). There is no secondary y-axis. Null values without a value of the same \emph{p}-value on the other side of the peak have no counternull (`NA`).
 #' @section Equivalence tests:
 #' To test if a parameter lies within the equivalence bounds -b and b, use \code{null_values = c(-b, b)}. If the point estimate lies between the bounds, the \emph{p}-value of the two one-sided tests (TOST) is the larger of the two values of `p_one` in `counternull_frame`. If it does not, the data do not support equivalence.
-#' @seealso [conf_dist_model()] to use the coefficients of a fitted model.
+#' @seealso [conf_dist_model()] to use the coefficients of a fitted model, [conf_dist_rateratio()] for the ratio of two Poisson rates and [conf_dist_releffect()] for the relative effect (Mann-Whitney effect) of two groups.
 #' @references Bender R, Berg G, Zeeb H. Tutorial: using confidence curves in medical research. \emph{Biom J.} 2005;47(2):237-247.
 #'
 #' Berrar D. Confidence curves: an alternative to null hypothesis significance testing for the comparison of classifiers. \emph{Mach Learn.} 2017;106:911-949.
@@ -80,6 +87,8 @@
 #'
 #' Rafi Z, Greenland S. Semantic and cognitive tools to aid statistical science: replace confidence and significance by compatibility and surprise. \emph{BMC Med Res Methodol} 2020;20:244.
 #'
+#' Reiersrud HB, Bertinelli Salucci C, De Bin R, Brazzale AR. Likelihood-based confidence curves for bounded parameters. \emph{arXiv.} 2026. \doi{10.48550/arXiv.2610.28235}
+#'
 #' Rosenthal R, Rubin D. The counternull value of an effect size: a new statistic. \emph{Psychological Science.} 1994;5(6):329-334.
 #'
 #' Rothman KJ, Greenland S, Lash TL. Modern epidemiology. 3rd ed. Philadelphia, PA: Wolters Kluwer; 2008.
@@ -89,6 +98,8 @@
 #' Sullivan KM, Foster DA. Use of the confidence interval function. \emph{Epidemiology.} 1990;1(1):39-42.
 #'
 #' Taraldsen G. The confidence density for correlation. \emph{Sankhya A.} 2023;85(1):600-616.
+#'
+#' Wu H, Neale MC. Adjusted confidence intervals for a bounded parameter. \emph{Behav Genet.} 2012;42(6):886-898. \doi{10.1007/s10519-012-9560-z}
 #'
 #' Xie Mg, Singh K. Confidence distribution, the frequentist distribution estimator of a parameter: A review. \emph{Internat Statist Rev.} 2013;81(1):3-39.
 #'
@@ -293,6 +304,20 @@
 #'   , xlab = "Standardized mean difference"
 #' )
 #'
+#' #======================================================================================
+#' # Parameter that cannot be negative with an estimate below 0
+#' #======================================================================================
+#'
+#' res <- conf_dist(
+#'   estimate = -0.4
+#'   , stderr = 1
+#'   , type = "general_z"
+#'   , bounds = c(0, Inf)
+#'   , conf_level = c(0.95, 0.80)
+#'   , null_values = 1
+#'   , xlab = "Variance component"
+#' )
+#'
 #' #========================================================================================
 #' # P-value function and confidence distribution for the relative survival effect (1 - HR%)
 #' # Replicating Figure 1 in Bender et al. (2005)
@@ -365,7 +390,8 @@ conf_dist <- function(
   ylab_sec = NULL,
   inverted = FALSE,
   x_scale = c("default", "linear", "logarithm"),
-  plot = TRUE
+  plot = TRUE,
+  bounds = NULL
 ) {
   #-----------------------------------------------------------------------------
   # Safety checks and clean ups
@@ -402,10 +428,11 @@ conf_dist <- function(
     plot_p_limit = plot_p_limit,
     plot_counternull = plot_counternull,
     inverted = inverted,
-    plot = plot
+    plot = plot,
+    bounds = bounds
   )
 
-  type <- tolower(type)
+  if (!is_curve_type(type)) type <- tolower(type)
   plot_p_limit <- round(plot_p_limit, 10)
   cut_logyaxis <- round(cut_logyaxis, 10)
 
@@ -431,7 +458,7 @@ conf_dist <- function(
   #-----------------------------------------------------------------------------
   res <- calculate_curves(
     type, estimate, n, df, stderr, n_values, conf_level, null_values,
-    alternative, markers
+    alternative, markers, bounds
   )
   if (type == "propdiff") estimate <- estimate[1] - estimate[2]
   if (is.null(est_names)) est_names <- seq_along(estimate)
@@ -439,7 +466,7 @@ conf_dist <- function(
   # Integrate on the original scale, before trimming or transforming values.
   res$aucc_frame <- compute_aucc(
     res$res_frame, length(estimate), null_values,
-    area_fun = full_area_function(type, estimate, stderr, df, n)
+    area_fun = full_area_function(type, estimate, stderr, df, n, bounds)
   )
   res$res_frame$on_grid <- NULL
 
@@ -494,7 +521,8 @@ conf_dist <- function(
       title = title,
       xlab = xlab,
       ylab = ylab,
-      ylab_sec = ylab_sec
+      ylab_sec = ylab_sec,
+      one_sided_axis = is.null(bounds)
     )
     print(res$plot)
   }

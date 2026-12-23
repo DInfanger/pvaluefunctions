@@ -3,6 +3,8 @@
 S3method(print,conf_dist)
 export(conf_dist)
 export(conf_dist_model)
+export(conf_dist_rateratio)
+export(conf_dist_releffect)
 importFrom(ggplot2,
   aes,
   annotate,
@@ -36,6 +38,7 @@ importFrom(ggplot2,
 importFrom(rlang,.data)
 importFrom(stats,
   approx,
+  dbinom,
   dchisq,
   dgamma,
   dnorm,
@@ -46,6 +49,7 @@ importFrom(stats,
   plogis,
   pnorm,
   pt,
+  qbinom,
   qchisq,
   qlogis,
   qnorm,

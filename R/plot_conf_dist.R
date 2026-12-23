@@ -24,7 +24,8 @@ plot_conf_dist <- function(
   title,
   xlab,
   ylab,
-  ylab_sec
+  ylab_sec,
+  one_sided_axis = TRUE
 ) {
   # Set variable to be plotted on y-axis depending on the type of the plot
 
@@ -78,7 +79,13 @@ plot_conf_dist <- function(
   }
   if (NROW(text_frame) > 0) p <- add_level_labels(p, text_frame)
   p <- add_markers(p, plot_data, alternative, multi_together, same_color, col)
-  style_curve_plot(p, title)
+  p <- style_curve_plot(p, title)
+  if (one_sided_axis) return(p)
+  p + theme(
+    axis.title.y.right = element_blank(),
+    axis.text.y.right = element_blank(),
+    axis.ticks.y.right = element_blank()
+  )
 }
 
 # Drop what the axes cannot show. With free x-axes, `trim` removes the extreme

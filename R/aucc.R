@@ -64,6 +64,8 @@ grid_area <- function(curve, null_values) {
   idx <- idx[!duplicated(x[idx])]
   x <- x[idx]
   y <- y[idx]
+  # Curves without a finite area have no points on the grid
+  if (length(x) == 0L) return(list(total = NA_real_, fraction = NA_real_))
   total <- trapz_sorted(x, y)
 
   fraction_above <- function(h) {
