@@ -21,11 +21,9 @@ contribute to the pooled curve.}
 
 \item{...}{Further arguments for \code{\link[=conf_dist]{conf_dist()}}, for example \code{conf_level},
 \code{null_values}, \code{est_names}, \code{x_scale} or \code{plot_type}. Null values and
-\code{xlim} refer to the rate ratio, so that the null value for equal rates is
-\enumerate{
-\item The arguments \code{estimate}, \code{stderr}, \code{df}, \code{n}, \code{tstat} and \code{type} cannot
-be given.
-}}
+\code{xlim} refer to the rate ratio. Use \code{null_values = 1} for equal rates.
+The arguments \code{estimate}, \code{stderr}, \code{df}, \code{n}, \code{tstat} and \code{type} cannot
+be given.}
 }
 \value{
 The same as \code{\link[=conf_dist]{conf_dist()}}. The estimates are named after the rows of
@@ -33,6 +31,8 @@ The same as \code{\link[=conf_dist]{conf_dist()}}. The estimates are named after
 The median of the confidence distribution is usually close to, but not the
 same as the ratio of the observed rates. The mean and the AUCC are \code{NA} if
 there is only one event in the second group because they do not exist.
+If numerical integration fails for a pooled curve, the function issues
+a warning and returns \code{NA} for that mean.
 }
 \description{
 Calculates the confidence distribution of the ratio of two Poisson rates from

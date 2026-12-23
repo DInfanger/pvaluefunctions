@@ -135,12 +135,11 @@ cdist_prop1 <- function(
       if (estimate[i] == 0 || estimate[i] == 1) {
         cn_tmp <- rep(NA_real_, length(null_values))
       } else {
-        # The counternull has the z-score of the null value with opposite sign
-        cn_tmp <- wilson_inverse(
-          -cdf_fun(x = null_values, n = n[i], p = estimate[i]),
-          n = n[i],
-          p = estimate[i]
-        )
+        # Reflect the null on the log-odds scale. This is the exact inverse of
+        # the Wilson score equation and avoids cancellation in the quadratic
+        # inverse when the counternull is extremely close to a boundary.
+        cn_tmp <- plogis(2 * qlogis(estimate[i]) - qlogis(null_values))
+        cn_tmp[cn_tmp %in% c(0, 1)] <- NA_real_
       }
 
       counternull_list[[length(counternull_list) + 1]] <-

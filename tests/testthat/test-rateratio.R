@@ -122,6 +122,44 @@ test_that("the mean and AUCC only exist with two reference events", {
   expect_equal(zero$aucc_frame$aucc, 1 / 3, tolerance = 1e-4)
 })
 
+test_that("the mean is exact for highly imbalanced counts at a common exposure ratio", {
+  # A single binomial with 10 million first-group and two reference events has
+  # beta-prime component means of 5 million and 10 million plus one.
+  single <- rr(c(1e7, 2), c(1, 1))
+  expect_equal(single$point_est$est_mean, 7500000.5)
+
+  # The common exposure ratio of 1/2 doubles the mean on the odds scale.
+  pooled <- rr(rbind(c(5e6, 1), c(5e6, 1)), rbind(c(1, 2), c(2, 4)), pool = "only")
+  expect_equal(pooled$point_est$est_mean, 15000001)
+})
+
+test_that("the pooled mean includes the upper tail for widely separated exposures", {
+  events <- rbind(c(10, 0), c(0, 10))
+  exposure <- rbind(c(1e8, 1), c(1, 1e8))
+  pooled <- rr(events, exposure, pool = "only")
+
+  # On the scale where the second study contributes, the first study's events
+  # all fall in the first group to numerical precision. The upper tail is then
+  # half of (1 + ratio / 1e8)^-10, which integrates to 1e8 / 18.
+  expect_equal(pooled$point_est$est_mean, 1e8 / 18, tolerance = 1e-8)
+})
+
+test_that("a failed pooled mean leaves the other results available", {
+  # Simulate a quadrature error independently of platform and R version.
+  skip_if_not_installed("testthat", "3.2.0")
+  local_mocked_bindings(
+    rateratio_pooled_mean = function(model) stop("roundoff error")
+  )
+  expect_warning(
+    res <- rr(deaths, patients, pool = "only", conf_level = 0.95, null_values = 1),
+    "Could not calculate the rate ratio mean.*roundoff error"
+  )
+  expect_true(is.na(res$point_est$est_mean))
+  expect_true(is.finite(res$point_est$est_median))
+  expect_true(is.finite(res$conf_frame$lwr))
+  expect_true(is.finite(res$counternull_frame$p_two))
+})
+
 test_that("no events in the first group give an estimate of 0", {
   res <- rr(c(0, 4), c(1, 1), conf_level = 0.95, null_values = c(1, 0.01))
   expect_identical(res$point_est$est_median, 0)

@@ -35,9 +35,11 @@ root_bounded <- function(log_p, x, upper) {
     if (upper) return(x + z)
     if (x - z >= x / 2) return(x - z)
     if (log_p <= log_p_bounded(0, x)) return(0)
+    # The lower root is on an x-squared scale when x is very small.
+    root_tol <- max(.Machine$double.xmin, 1e-13 * x * min(1, x))
     return(uniroot(
       function(d) log_p_bounded(d, x) - log_p,
-      lower = 0, upper = x / 2, tol = 1e-13 * x
+      lower = 0, upper = x / 2, tol = root_tol
     )$root)
   }
   # The curve jumps from 1 at the bound to its limit next to the bound
@@ -63,9 +65,21 @@ counternull_bounded <- function(d, x) {
 
 grid_bounded <- function(x, n_values) {
   z <- seq(0, -qnorm(1e-10 / 2), length.out = max(2L, ceiling(n_values / 2)))
-  if (x >= 0) return(c(x - pmin(z, x), x + z))
-  # The second value draws the jump next to the bound
-  c(0, distance_bounded(c(1e-8, z[-1]), x))
+  if (x < 0) {
+    # The second value draws the jump next to the bound.
+    return(c(0, distance_bounded(c(1e-8, z[-1]), x)))
+  }
+  if (x == 0) return(z)
+  if (x >= max(z)) return(c(x - z[-1], x + z))
+
+  # Below x / 2 the second normal tail depends on x^2 / (2 * d).
+  # Space points on that scale near the bound, reaching d = 0 at t = 1.
+  # From x / 2 to the peak and beyond, ordinary linear spacing suffices.
+  n_near <- max(2L, ceiling(length(z) / 2))
+  t <- seq(0, 1, length.out = n_near)
+  near_bound <- (x / 2) * (x / (x + max(z) * t)) * (1 - t)
+  middle <- seq(x / 2, x, length.out = n_near)
+  c(near_bound, middle[-1], x + z[-1])
 }
 
 cdist_bounded <- function(

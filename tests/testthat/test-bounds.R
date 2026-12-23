@@ -111,8 +111,35 @@ test_that("curves are monotone on both sides of the peak, also in the tails", {
   }
 })
 
+test_that("the grid resolves the rise when the estimate is close to either bound", {
+  # The requested confidence level is deliberately omitted: the curve grid
+  # itself must include enough nearby values for interpolation.
+  for (side in c(1, -1)) {
+    x <- side * 0.001
+    bounds <- if (side == 1) c(0, Inf) else c(-Inf, 0)
+    res <- conf_dist(
+      estimate = x, stderr = 1, bounds = bounds, type = "general_z",
+      plot = FALSE, n_values = 1e4L
+    )
+    curve <- res$res_frame
+    near_bound <- curve[which(side * curve$values < abs(x) / 2), ]
+    crossing <- approx(
+      x = near_bound$p_two, y = near_bound$values, xout = 0.75, ties = mean
+    )$y
+    expect_equal(crossing / (side * 7.415811e-7), 1, tolerance = 1e-5)
+  }
+})
+
+test_that("lower limits invert the test even very close to the bound", {
+  tiny <- bounded(1e-14, conf_level = 0.25)
+  expect_equal(
+    exp(log_p_bounded(tiny$conf_frame$lwr, 1e-14)), 0.75,
+    tolerance = 1e-8
+  )
+})
+
 test_that("the AUCC is the integral of the curve", {
-  for (x in c(-1, 0.7)) {
+  for (x in c(-1, 0.7, 3)) {
     # The curve has a kink at x / 2 and its peak at x
     breaks <- sort(unique(c(0, max(x, 0) / 2, max(x, 0), 12)))
     parts <- vapply(seq_along(breaks)[-1], function(k) {

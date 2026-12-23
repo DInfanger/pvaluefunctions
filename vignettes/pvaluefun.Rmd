@@ -1,10 +1,10 @@
 ---
-title: "*P*-value functions: Tutorial using the `pvaluefunctions` package"
+title: "A tutorial on P-value functions with the pvaluefunctions package"
 author: "Denis Infanger"
 date: "`r Sys.Date()`"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{P-value functions}
+  %\VignetteIndexEntry{A tutorial on P-value functions with the pvaluefunctions package}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -526,14 +526,19 @@ res$conf_frame
 
 The relative effect is the probability that a random value of the second group is larger than a random value of the first group, with ties counted half. It is an effect size for skewed or ordinal data that fits rank-based tests. A value of 0.5 means that neither group tends to larger values. `conf_dist_releffect()` calculates it from the values of both groups. The default method is the C^2^ test of Schüürhuis et al. (2025), whose confidence limits always lie between 0 and 1. The alternatives are a normal distribution on the logit scale (`method = "logit"`, Beck & Bathke 2024) and the *t*-distribution of the Brunner-Munzel test (`method = "t"`, Brunner & Munzel 2000).
 
+These methods require independent samples. Here we compare sepal widths in two species from the `iris` data. A relative effect above 0.5 means that a randomly chosen virginica flower tends to have wider sepals than a randomly chosen versicolor flower.
+
 ```{r releffect, message = FALSE, warning = FALSE, fig.width = 9, fig.height = 7, out.width = "80%", fig.align='center', dev = "png", dpi = 200}
+versicolor <- iris$Sepal.Width[iris$Species == "versicolor"]
+virginica <- iris$Sepal.Width[iris$Species == "virginica"]
+
 res <- conf_dist_releffect(
-  x = groups[[1]]
-  , y = groups[[2]]
-  , conf_level = c(0.95, 0.90, 0.80)
-  , null_values = 0.5
-  , plot_counternull = TRUE
-  , xlab = "Relative effect (probability of more sleep in group 2)"
+  x = versicolor,
+  y = virginica,
+  conf_level = c(0.95, 0.90, 0.80),
+  null_values = 0.5,
+  plot_counternull = TRUE,
+  xlab = "Relative effect on sepal width (virginica vs. versicolor)"
 )
 res
 ```

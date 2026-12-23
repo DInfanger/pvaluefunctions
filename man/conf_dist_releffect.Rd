@@ -22,7 +22,8 @@ arguments \code{estimate}, \code{stderr}, \code{df}, \code{n}, \code{tstat} and 
 given.}
 }
 \value{
-The same as \code{\link[=conf_dist]{conf_dist()}}.
+The same as \code{\link[=conf_dist]{conf_dist()}}. For \code{"C2"}, the counternull is \code{NA}
+if the estimate is 0 or 1 or if the counternull rounds to either endpoint.
 }
 \description{
 Calculates the confidence distribution of the relative effect
@@ -33,8 +34,9 @@ probability of superiority, common language effect size or area under the ROC
 curve. The null value for no tendency to larger or smaller values is 0.5.
 }
 \details{
-The relative effect only depends on the ranks. The values do not have to be
-normally distributed, the variances can differ and ties are allowed. This
+The two samples must be independent. The relative effect only depends on
+the ranks. The values do not have to be normally distributed, the
+variances can differ and ties are allowed. This
 makes it an effect size for skewed and ordinal data that fits the rank-based
 tests. The methods do not assume equal distributions under the null hypothesis
 so that their \emph{p}-values differ from the Wilcoxon-Mann-Whitney test of
@@ -60,18 +62,18 @@ cannot be used if the groups do not overlap or if all values are the same.
 }
 \examples{
 #======================================================================
-# Extra hours of sleep with two drugs, treated as independent groups
+# Compare sepal widths in two iris species, counting ties as half
 #======================================================================
 
-drug1 <- sleep$extra[sleep$group == 1]
-drug2 <- sleep$extra[sleep$group == 2]
+versicolor <- iris$Sepal.Width[iris$Species == "versicolor"]
+virginica <- iris$Sepal.Width[iris$Species == "virginica"]
 
 conf_dist_releffect(
-  drug1
-  , drug2
-  , conf_level = 0.95
-  , null_values = 0.5
-  , xlab = "P(drug 1 < drug 2) + P(drug 1 = drug 2) / 2"
+  x = versicolor,
+  y = virginica,
+  conf_level = 0.95,
+  null_values = 0.5,
+  xlab = "Relative effect on sepal width (virginica vs. versicolor)"
 )
 
 #======================================================================
@@ -79,12 +81,12 @@ conf_dist_releffect(
 #======================================================================
 
 conf_dist_releffect(
-  drug1
-  , drug2
-  , method = "t"
-  , conf_level = 0.95
-  , null_values = 0.5
-  , plot = FALSE
+  x = versicolor,
+  y = virginica,
+  method = "t",
+  conf_level = 0.95,
+  null_values = 0.5,
+  plot = FALSE
 )
 }
 \references{
