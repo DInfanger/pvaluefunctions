@@ -16,6 +16,7 @@ New features
 Bug fixes
 
   * Differences of proportions: extreme null values (*p*-values below 1e-15) now also have a counternull. Previously it was `NA`.
+  * Proportions: counternulls very close to 0 or 1 are now accurate. Previously they could be rounded to 0 or 1. They are `NA` if they are too close to 0 or 1 to be represented as a number between them.
 
 1.8.1
 -------------
