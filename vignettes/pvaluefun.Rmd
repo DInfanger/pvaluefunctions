@@ -623,7 +623,8 @@ The confidence density of a variance estimate is skewed. This means that the mea
 # Simulate some data from a normal distribution
 
 set.seed(142857)
-var_est <- var(x <- rnorm(20, 100, 15))
+x <- rnorm(20, 100, 15)
+var_est <- var(x)
 
 res <- conf_dist(
   estimate = var_est

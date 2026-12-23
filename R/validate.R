@@ -323,7 +323,7 @@ check_axes <- function(xlab, xlim, call) {
       cli::cli_abort("Please provide two limits for the x-axis.", call = call)
     }
 
-    if (!is.numeric(xlim) || anyNA(xlim) || any(!is.finite(xlim))) {
+    if (!is.numeric(xlim) || anyNA(xlim) || !all(is.finite(xlim))) {
       cli::cli_abort(
         "Missing or infinite values are not allowed for x-axis limits (xlim). Please provide exactly two finite x-axis limits.",
         call = call

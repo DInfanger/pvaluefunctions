@@ -138,7 +138,7 @@ curve_hypotheses <- function(rows, split, alternative) {
 # Direction of the finite values y along a sorted parameter: 1 (increasing),
 # -1 (decreasing) or NA if y reverses by more than rounding error.
 monotone_direction <- function(y) {
-  if (any(!is.finite(y))) return(NA_real_)
+  if (!all(is.finite(y))) return(NA_real_)
   direction <- sign(y[length(y)] - y[1])
   tolerance <- 8 * .Machine$double.eps * max(abs(y))
   if (direction == 0 || any(direction * diff(y) < -tolerance)) return(NA_real_)
@@ -153,7 +153,7 @@ is_decreasing <- function(x, fun) {
   if (!is.numeric(y) || !is.null(dim(y)) || length(y) != length(x)) {
     cli::cli_abort("{.arg trans} must return a numeric vector of the input length.")
   }
-  if (any(!is.finite(y))) {
+  if (!all(is.finite(y))) {
     cli::cli_abort(c(
       "{.arg trans} must give finite values on the displayed range.",
       i = "The range can be reduced with {.arg xlim} or a larger {.arg plot_p_limit}. Confidence limits, null values and counternulls must also be finite."

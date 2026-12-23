@@ -1,7 +1,5 @@
 # Structure and consistency of the object returned by conf_dist()
 
-z_args <- list(estimate = 0.5, stderr = 0.2, type = "general_z")
-
 test_that("the returned list has the documented components", {
   res <- cd(
     estimate = 0.5,
@@ -120,7 +118,7 @@ test_that("the counternull column is the s-value at the counternull", {
   )
   cn <- res$res_frame$counternull
 
-  expect_true(any(!is.na(cn)))
+  expect_false(all(is.na(cn)))
 })
 
 test_that("small p-values are cut off at plot_p_limit", {
@@ -134,7 +132,7 @@ test_that("small p-values are cut off at plot_p_limit", {
   )
   rows <- res$res_frame
 
-  expect_true(any(is.na(rows$p_two)))
+  expect_true(anyNA(rows$p_two))
   expect_true(all(rows$p_two[!is.na(rows$p_two)] >= 0.01))
   expect_false(anyNA(rows$conf_dist))
 })

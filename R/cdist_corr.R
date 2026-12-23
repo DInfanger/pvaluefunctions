@@ -34,7 +34,7 @@ hyperg_2f1 <- function(a, b, c, x) {
   }
   far <- x > 0.5 & c <= 7
   result <- x
-  if (any(!far)) result[!far] <- hyperg_series(a, b, c, x[!far])
+  if (!all(far)) result[!far] <- hyperg_series(a, b, c, x[!far])
   if (any(far)) {
     excess <- c - a - b
     shift <- if (abs(excess - round(excess)) < 1e-5) 2e-5 else 0
