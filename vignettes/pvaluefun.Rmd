@@ -100,7 +100,7 @@ The main function `conf_dist()` invisibly returns a list with the following elem
 * `conf_frame`: A data frame containing the confidence intervals for the specified confidence levels for all estimates.
 * `counternull_frame`: A data frame containing the counternull values (see Rosenthal & Rubin (1994) for more information about the counternull), the two-sided *p*-values (`p_two`), the one-sided *p*-values (`p_one`, the smaller of the two) and the s-values (`s_val`) for the specified null values.
 * `point_est`: A data frame containing the point estimates for all estimates. The point estimates correspond to the mean, median or mode of the confidence density (see Xie & Singh (2013) for more information). They are computed in closed form or by numerical root-finding and integration.
-* `aucc_frame`: A data frame containing the estimated AUCC (area under the confidence curve). The AUCC is a measure of precision with higher values indicating a poorer precision compared to smaller values (see Berrar (2017)). It also provides the proportion of the AUCC that lies above the null value(s), if they are provided.
+* `aucc_frame`: A data frame containing the estimated AUCC (area under the confidence curve). The AUCC is a measure of precision with higher values indicating a poorer precision compared to smaller values (see Berrar (2017)). It also provides the proportion of the AUCC that lies above the null value(s), if they are provided. The AUCC ratio (`aucc_ratio`) measures the skewness of the *p*-value function (see Held et al. (2025)).
 * `plot`: A [ggplot2](https://ggplot2.tidyverse.org/) plot object (only returned if the option `plot = TRUE` was specified).
 
 Printing the result shows a summary of these elements without the points of the curves.
@@ -266,6 +266,26 @@ res <- conf_dist(
 )
 ```
 
+#### S-intervals
+
+An S-interval contains the parameter values that are less surprising than S consecutive heads in tosses of a fair coin, given the data and all background assumptions (see Rovetta (2024)). It is the confidence interval with the confidence level $1 - 2^{-S}$. S = 4, for example, corresponds to a confidence level of 93.75%.
+
+```{r s_intervals, message = FALSE, warning = FALSE, fig.width = 9, fig.height = 7, out.width = "80%", fig.align='center', dev = "png", dpi = 200}
+S <- c(3, 4, 5)
+
+res <- conf_dist(
+  estimate = 0.04913
+  , df = 43
+  , stderr = 0.08351
+  , type = "linreg"
+  , plot_type = "s_val"
+  , conf_level = 1 - 2^-S
+  , xlab = "Regression coefficient (Examination)"
+)
+
+data.frame(S = S, res$conf_frame[c("lwr", "upr")])
+```
+
 ### Pearson correlation coefficient (one-sided)
 
 As of version 1.6.2, the package uses the exact distribution for Pearson's correlation coefficient as described in Taraldsen (2023). The calculations make use of the Gaussian hypergeometric function ($_2F_1$). It also makes the calculations slower, depending on the value in `n_values`.
@@ -397,17 +417,17 @@ n2 <- 30
 
 # Apply the correction 
 
-p1hat <- (x1 + 1)/(n1 + 2)
-p2hat <- (x2 + 1)/(n2 + 2)
+p1hat <- (x1 + 1) / (n1 + 2)
+p2hat <- (x2 + 1) / (n2 + 2)
 
 # The estimator (unmodified)
 
-est0 <- (x1/n1) - (x2/n2)
+est0 <- (x1 / n1) - (x2 / n2)
 
 # The modified estimator and its standard error using the correction
 
 est <- p1hat - p2hat
-se <- sqrt(((p1hat*(1 - p1hat))/(n1 + 2)) + ((p2hat*(1 - p2hat))/(n2 + 2)))
+se <- sqrt(((p1hat * (1 - p1hat)) / (n1 + 2)) + ((p2hat * (1 - p2hat)) / (n2 + 2)))
 
 res <- conf_dist(
   estimate = c(est)
@@ -745,6 +765,18 @@ res <- conf_dist(
 print(res$aucc_frame, row.names = FALSE)
 ```
 
+The AUCC ratio measures the skewness of a *p*-value function (see Held et al. (2025)). It is the difference between the areas above and below the peak of the curve, divided by the AUCC. The curves above are symmetric on the untransformed scale and have a ratio of 0. Curves with a longer tail towards larger values have a positive ratio and curves with a longer tail towards smaller values a negative one:
+
+```{r aucc_ratio}
+res <- conf_dist(
+  estimate = c(0.1, 0.5, 0.9)
+  , n = c(50, 50, 50)
+  , type = "prop"
+  , plot = FALSE
+)
+res$aucc_frame
+```
+
 ## Similar packages
 
 Check out the [concurve](https://cran.r-project.org/package=concurve) package that offers a similar functionality.
@@ -769,6 +801,8 @@ Greenland S (2019): Valid *P*-Values Behave Exactly as They Should: Some Mislead
 
 Hedges LV. (1981): Distribution theory for Glass's estimator of effect size and related estimators. *J Educ Stat.* 6(2): 107-128.
 
+Held L, Hofmann F, Pawel S. (2025): A comparison of combined *p*-value functions for meta-analysis. *Res Synth Methods.* 16(5): 758-785. doi: 10.1017/rsm.2025.26.
+
 Hine LK, Laird N, Hewitt P, Chalmers TC. (1989): Meta-analytic evidence against prophylactic use of lidocaine in acute myocardial infarction. *Arch Intern Med.* 149(12): 2694-2698. doi: 10.1001/archinte.1989.00390120056011.
 
 Infanger D, Schmidt-Trucksäss A. (2019): *P* value functions: An underused method to present research results and to promote quantitative reasoning. *Stat Med,* 38, 4189-4197. doi: 10.1002/sim.8293.
@@ -780,6 +814,8 @@ Poole C. (1987b) Confidence intervals exclude nothing. *Am J Public Health.* 77(
 Reiersrud HB, Bertinelli Salucci C, De Bin R, Brazzale AR. (2026): Likelihood-based confidence curves for bounded parameters. *arXiv.* doi: 10.48550/arXiv.2610.28235.
 
 Rosenthal R, Rubin DB. (1994): The counternull value of an effect size: A new statistic. Psychol Sci. 5(6): 329-34.
+
+Rovetta A. (2024): Multiple confidence intervals and surprisal intervals to avoid significance fallacy. *Cureus.* 16(1): e51964. doi: 10.7759/cureus.51964.
 
 Schüürhuis S, Konietschke F, Brunner E. (2025): A new approach to the nonparametric Behrens-Fisher problem with compatible confidence intervals. *Biom J.* 67(6): e70096. doi: 10.1002/bimj.70096.
 

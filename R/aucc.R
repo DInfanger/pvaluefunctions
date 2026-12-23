@@ -16,10 +16,14 @@ trapz_sorted <- function(x, y) {
 
 # Internal helper: AUCC of the two-sided p-value function of every estimate.
 # If null values are given, the proportion of the AUCC above each null value
-# is calculated as well. When a null value lies between grid points (e.g.
+# is calculated as well. The AUCC ratio is the difference between the areas above
+# and below the peak of the curve (`centre`), divided by the AUCC (Held et al.
+# 2025). When a null value or the peak lies between grid points (e.g.
 # inside the continuity-correction gap of propdiff), the piecewise-linear
 # curve is linearly interpolated at the null value so the split is exact.
-compute_aucc <- function(res_frame, n_estimates, null_values, area_fun = NULL) {
+compute_aucc <- function(
+  res_frame, n_estimates, null_values, centre, area_fun = NULL
+) {
   if (is.null(null_values)) {
     aucc_frame <- data.frame(
       variable = seq_len(n_estimates),
@@ -34,20 +38,23 @@ compute_aucc <- function(res_frame, n_estimates, null_values, area_fun = NULL) {
     )
   }
 
+  aucc_frame$aucc_ratio <- NA_real_
+
   for (i in seq_len(n_estimates)) {
     # Use a full-support integral where available, otherwise integrate
-    # only the original grid. Each requested null splits the same total.
+    # only the original grid. The peak and each null split the same total.
     if (is.null(area_fun)) {
       rows <- res_frame$variable == i
-      area <- grid_area(res_frame[rows, ], null_values)
+      area <- grid_area(res_frame[rows, ], c(centre[i], null_values))
     } else {
-      area <- area_fun(i, null_values)
+      area <- area_fun(i, c(centre[i], null_values))
     }
 
     rows <- aucc_frame$variable == i
     aucc_frame$aucc[rows] <- area$total
+    aucc_frame$aucc_ratio[rows] <- 2 * area$fraction[1] - 1
     if (!is.null(null_values)) {
-      aucc_frame$p_above_null[rows] <- area$fraction
+      aucc_frame$p_above_null[rows] <- area$fraction[seq_along(null_values) + 1L]
     }
   }
   aucc_frame

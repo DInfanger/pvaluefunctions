@@ -80,7 +80,7 @@ conf_dist_releffect(
 # The p-value for 0.5 of the Brunner-Munzel test
 #======================================================================
 
-conf_dist_releffect(
+res <- conf_dist_releffect(
   x = versicolor,
   y = virginica,
   method = "t",
@@ -88,6 +88,7 @@ conf_dist_releffect(
   null_values = 0.5,
   plot = FALSE
 )
+res$counternull_frame$p_two
 }
 \references{
 Beck J, Bathke AC. A unifying framework for rank and pseudo-rank

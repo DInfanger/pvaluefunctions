@@ -204,7 +204,7 @@ check_configuration <- function(name) {
     expect_equal(res$aucc_frame$p_above_null, 0.95, tolerance = 1e-2)
   } else {
     expect_equal(
-      res$aucc_frame,
+      res$aucc_frame[names(ref$aucc_frame)],
       ref$aucc_frame,
       tolerance = 5e-2,
       label = paste(name, "aucc_frame")

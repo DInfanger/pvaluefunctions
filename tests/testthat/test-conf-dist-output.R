@@ -29,7 +29,9 @@ test_that("the returned list has the documented components", {
     c("null_value", "counternull", "variable", "p_two", "p_one", "s_val")
   )
   expect_named(res$point_est, c("est_mean", "est_median", "est_mode", "variable"))
-  expect_named(res$aucc_frame, c("variable", "aucc", "null", "p_above_null"))
+  expect_named(
+    res$aucc_frame, c("variable", "aucc", "null", "p_above_null", "aucc_ratio")
+  )
 })
 
 test_that("components are NULL if they were not requested", {
@@ -37,7 +39,7 @@ test_that("components are NULL if they were not requested", {
 
   expect_null(res$conf_frame)
   expect_null(res$counternull_frame)
-  expect_named(res$aucc_frame, c("variable", "aucc"))
+  expect_named(res$aucc_frame, c("variable", "aucc", "aucc_ratio"))
   expect_false("counternull" %in% names(res$res_frame))
 })
 

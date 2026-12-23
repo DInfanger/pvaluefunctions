@@ -79,7 +79,7 @@
 #' # The p-value for 0.5 of the Brunner-Munzel test
 #' #======================================================================
 #'
-#' conf_dist_releffect(
+#' res <- conf_dist_releffect(
 #'   x = versicolor,
 #'   y = virginica,
 #'   method = "t",
@@ -87,6 +87,7 @@
 #'   null_values = 0.5,
 #'   plot = FALSE
 #' )
+#' res$counternull_frame$p_two
 #' @export
 conf_dist_releffect <- function(x, y, method = c("C2", "logit", "t"), ...) {
   method <- match.arg(method)

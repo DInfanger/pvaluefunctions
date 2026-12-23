@@ -118,6 +118,13 @@ curve_limits <- function(rows, xlim, null_values, p_cutoff) {
   range(rows$values[visible], null_values, finite = TRUE)
 }
 
+# Peak of every two-sided curve. Bounded curves have no median. They peak at the
+# estimate or, if it lies beyond the bound, at the bound.
+curve_peaks <- function(type, estimate, median, bounds = NULL) {
+  if (!is.null(bounds)) return(pmin(pmax(estimate, bounds[1]), bounds[2]))
+  if (type == "propdiff") estimate else median
+}
+
 # Split one-sided curves at their medians, including skewed distributions.
 curve_hypotheses <- function(rows, split, alternative) {
   side <- rep(NA_character_, nrow(rows))

@@ -48,7 +48,7 @@
 #'   * `conf_frame`: A data frame with the specified confidence level(s), the corresponding lower and upper limits and the variable names. \code{NULL} if \code{conf_level} was not specified.
 #'   * `counternull_frame`: A data frame with the null values and their counternulls, two-sided \emph{p}-values (`p_two`), one-sided \emph{p}-values (`p_one`, the smaller of the two) and s-values (`s_val`, based on `p_two`). \code{NULL} if \code{null_values} were not specified. For proportions, the counternull is `NA` if the estimate is 0 or 1 or if the counternull rounds to either endpoint. For differences of proportions, null values so close to the estimate that the continuity-corrected curve has a gap there have no \emph{p}-value (`NA`).
 #'   * `point_est`: A data frame with the mean, median and mode of the confidence densities.
-#'   * `aucc_frame`: A data frame with the AUCC (area under the confidence curve, see Berrar 2017), calculated on the untransformed scale using full-support integrals for normal, Student's t and variance curves, and trapezoidal integration for the remaining types (`NA` when the AUCC does not exist, i.e. `df <= 1` for \emph{t}-based types or `n <= 3` for variances), and, when \code{null_values} is specified, the proportion of the AUCC that lies above each null value (`p_above_null`).
+#'   * `aucc_frame`: A data frame with the AUCC (area under the confidence curve, see Berrar 2017), calculated on the untransformed scale using full-support integrals for normal, Student's t and variance curves, and trapezoidal integration for the remaining types (`NA` when the AUCC does not exist, i.e. `df <= 1` for \emph{t}-based types or `n <= 3` for variances). When \code{null_values} is specified, it also contains the proportion of the AUCC that lies above each null value (`p_above_null`). The AUCC ratio (`aucc_ratio`, see Held et al. 2025) measures the skewness of the \emph{p}-value function. It is the difference between the areas above and below the peak of the curve, divided by the AUCC. It lies between -1 and 1. Symmetric curves have a ratio of 0 and curves with a longer tail towards larger values have a positive ratio. Like the AUCC, it refers to the untransformed scale.
 #'   * `plot`: A ggplot2 object. Only if \code{plot = TRUE} was specified.
 #'
 #' The list has the class `conf_dist`, so that printing it shows a summary instead of all points of the curves (see [print.conf_dist()]).
@@ -64,6 +64,8 @@
 #' If the estimate lies beyond the bound, the curve peaks at the bound. Moving into the allowed range, the \emph{p}-value drops immediately from 1 to a value of at least 0.5. At low confidence levels, both confidence limits then equal the bound.
 #'
 #' There is no confidence distribution for these curves. Only the plot types `p_val` and `s_val` and two-sided alternatives are available, and `conf_dist`, `conf_dens`, `p_one` and the point estimates are missing (`NA`). There is no secondary y-axis. Null values without a value of the same \emph{p}-value on the other side of the peak have no counternull (`NA`).
+#' @section S-intervals:
+#' An S-interval contains the parameter values that are less surprising than S consecutive heads in tosses of a fair coin, given the data and all background assumptions (Rovetta 2024). It is the confidence interval with the confidence level 1 - 2^(-S). To calculate S-intervals, use \code{conf_level = 1 - 2^-S}, for example \code{conf_level = 1 - 2^-c(3, 4, 5)} for S = 3, 4 and 5.
 #' @section Equivalence tests:
 #' To test if a parameter lies within the equivalence bounds -b and b, use \code{null_values = c(-b, b)}. If the point estimate lies between the bounds, the \emph{p}-value of the two one-sided tests (TOST) is the larger of the two values of `p_one` in `counternull_frame`. If it does not, the data do not support equivalence.
 #' @seealso [conf_dist_model()] to use the coefficients of a fitted model, [conf_dist_rateratio()] for the ratio of two Poisson rates and [conf_dist_releffect()] for the relative effect (Mann-Whitney effect) of two groups.
@@ -78,6 +80,8 @@
 #' Cumming G, Finch S. A primer on the understanding, use, and calculation of confidence intervals that are based on central and noncentral distributions. \emph{Educ Psychol Meas.} 2001;61(4):532-574.
 #'
 #' Hedges LV. Distribution theory for Glass's estimator of effect size and related estimators. \emph{J Educ Stat.} 1981;6(2):107-128.
+#'
+#' Held L, Hofmann F, Pawel S. A comparison of combined \emph{p}-value functions for meta-analysis. \emph{Res Synth Methods.} 2025;16(5):758-785. \doi{10.1017/rsm.2025.26}
 #'
 #' Infanger D, Schmidt-Trucksäss A. \emph{P} value functions: An underused method to present research results and to promote quantitative reasoning. \emph{Stat Med.} 2019;38:4189-4197.
 #'
@@ -94,6 +98,8 @@
 #' Rosenthal R, Rubin D. The counternull value of an effect size: a new statistic. \emph{Psychological Science.} 1994;5(6):329-334.
 #'
 #' Rothman KJ, Greenland S, Lash TL. Modern epidemiology. 3rd ed. Philadelphia, PA: Wolters Kluwer; 2008.
+#'
+#' Rovetta A. Multiple confidence intervals and surprisal intervals to avoid significance fallacy. \emph{Cureus.} 2024;16(1):e51964. \doi{10.7759/cureus.51964}
 #'
 #' Schweder T, Hjort NL. Confidence, likelihood, probability: statistical inference with confidence distributions. New York, NY: Cambridge University Press; 2016.
 #'
@@ -169,6 +175,23 @@
 #'   , plot = TRUE
 #' )
 #'
+#' #======================================================================================
+#' # S-value function of the same coefficient with the S-intervals for S = 3, 4 and 5
+#' #======================================================================================
+#'
+#' S <- c(3, 4, 5)
+#'
+#' res <- conf_dist(
+#'   estimate = c(-0.02143)
+#'   , df = c(43)
+#'   , stderr = (0.02394)
+#'   , type = "linreg"
+#'   , plot_type = "s_val"
+#'   , conf_level = 1 - 2^-S
+#'   , xlab = "Coefficient Agriculture"
+#' )
+#' data.frame(S = S, res$conf_frame[c("lwr", "upr")])
+#'
 #' #=======================================================================================
 #' # P-value function for an odds ratio (logistic regression), plotted with inverted y-axis
 #' #=======================================================================================
@@ -241,16 +264,16 @@
 #' n2 <- 30
 #'
 #' # Apply the correction
-#' p1hat <- (x1 + 1)/(n1 + 2)
-#' p2hat <- (x2 + 1)/(n2 + 2)
+#' p1hat <- (x1 + 1) / (n1 + 2)
+#' p2hat <- (x2 + 1) / (n2 + 2)
 #'
 #' # The original estimator
-#' est0 <- (x1/n1) - (x2/n2)
+#' est0 <- (x1 / n1) - (x2 / n2)
 #'
 #' # The modified estimator and its standard error using the correction
 #'
 #' est <- p1hat - p2hat
-#' se <- sqrt(((p1hat*(1 - p1hat))/(n1 + 2)) + ((p2hat*(1 - p2hat))/(n2 + 2)))
+#' se <- sqrt(((p1hat * (1 - p1hat)) / (n1 + 2)) + ((p2hat * (1 - p2hat)) / (n2 + 2)))
 #'
 #' res <- conf_dist(
 #'   estimate = c(est)
@@ -465,16 +488,17 @@ conf_dist <- function(
   if (type == "propdiff") estimate <- estimate[1] - estimate[2]
   if (is.null(est_names)) est_names <- seq_along(estimate)
 
+  split <- curve_peaks(type, estimate, res$point_est$est_median, bounds)
+
   # Integrate on the original scale, before trimming or transforming values.
   res$aucc_frame <- compute_aucc(
-    res$res_frame, length(estimate), null_values,
+    res$res_frame, length(estimate), null_values, centre = split,
     area_fun = full_area_function(type, estimate, stderr, df, n, bounds)
   )
   res$res_frame$on_grid <- NULL
 
   p_cutoff <- if (alternative == "two_sided") plot_p_limit else 2 * plot_p_limit
   xlim <- curve_limits(res$res_frame, xlim, null_values, p_cutoff)
-  split <- if (type == "propdiff") estimate else res$point_est$est_median
   res$res_frame$hypothesis <- curve_hypotheses(res$res_frame, split, alternative)
 
   if (trans_spec$name != "identity") {

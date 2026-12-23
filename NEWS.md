@@ -11,6 +11,8 @@ New features
   * New function `conf_dist_releffect()`: confidence distribution for the relative effect of two groups (Mann-Whitney effect, probability of superiority) with the C^2^ test of Schüürhuis et al. (2025), a normal approximation on the logit scale or the Brunner-Munzel test.
   * New argument `bounds` for `conf_dist()`: *p*-value and s-value functions for parameters with a known lower or upper bound, for estimates with a normal distribution (Wu & Neale 2012; Reiersrud et al. 2026).
   * `counternull_frame` now also contains the two-sided *p*-value (`p_two`), the one-sided *p*-value (`p_one`) and the s-value (`s_val`) of every null value. With the equivalence bounds as null values, this also gives the *p*-value of an equivalence test (see the help page of `conf_dist()`).
+  * `aucc_frame` now also contains the AUCC ratio (`aucc_ratio`), a measure of the skewness of the *p*-value function (Held et al. 2025).
+  * The help page of `conf_dist()` and the vignette now explain how to calculate S-intervals (Rovetta 2024).
   * Printing the results now shows a short summary instead of all points of the curves. The result is still a list and can be used as before.
 
 Bug fixes
